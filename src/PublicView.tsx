@@ -77,7 +77,7 @@ export default function PublicView() {
               {data.status === "completed"
                 ? "Competition completed"
                 : latest
-                  ? stageName(latest.stage, latest.index)
+                  ? stageName(latest)
                   : "Waiting for the first draw"}
             </p>
           </div>
@@ -137,7 +137,7 @@ export default function PublicView() {
                 .map((round) => (
                   <section className="round-section" key={round.id}>
                     <div className="section-title">
-                      <h2>{stageName(round.stage, round.index)}</h2>
+                      <h2>{stageName(round)}</h2>
                       <span className={`badge ${round.status}`}>
                         {round.status === "completed"
                           ? "Results"
@@ -178,11 +178,15 @@ export default function PublicView() {
                                         ]
                                       }
                                     </span>
+                                  ) : debate.result.advancing?.includes(
+                                      team.id,
+                                    ) ? (
+                                    <span className="winner-label">
+                                      Advances
+                                    </span>
                                   ) : debate.result.winnerId === team.id ? (
                                     <span className="winner-label">
-                                      {round.stage === "final"
-                                        ? "Champion"
-                                        : "Winner"}
+                                      {round.final ? "Champion" : "Winner"}
                                     </span>
                                   ) : null)}
                               </li>
@@ -215,6 +219,7 @@ export default function PublicView() {
               <Tables
                 data={data.standings}
                 format={data.format}
+                breakSize={data.breakSize}
                 individual={data.status === "completed"}
               />
             </div>

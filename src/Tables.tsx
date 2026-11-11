@@ -4,17 +4,19 @@ export default function Tables({
   data,
   format,
   individual = true,
+  breakSize,
 }: {
   data: Standings;
   format: Format;
   individual?: boolean;
+  breakSize: number;
 }) {
-  // The break line falls after the fourth team that is not a swing team.
+  // The break line falls after the last qualifier that is not a swing team.
   const qualifiers = data.teams
     .filter((row) => !row.swing)
-    .slice(0, 4)
+    .slice(0, breakSize)
     .map((row) => row.teamId);
-  const breaks = data.teams.filter((row) => !row.swing).length > 4;
+  const breaks = data.teams.filter((row) => !row.swing).length > breakSize;
   return (
     <>
       <section className="table-section">
@@ -92,8 +94,8 @@ export default function Tables({
         {breaks && (
           <p className="break-key">
             {data.teams.some((row) => row.swing)
-              ? "The gold rule marks the top-four break. Swing teams are ranked but never break."
-              : "The gold rule follows fourth place, the top-four break."}
+              ? `The gold rule marks the ${breakSize}-team break. Swing teams are ranked but never break.`
+              : `The gold rule follows place ${breakSize}, the ${breakSize}-team break.`}
           </p>
         )}
       </section>

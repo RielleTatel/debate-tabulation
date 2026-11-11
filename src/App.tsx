@@ -234,7 +234,8 @@ function Tournaments() {
                 />
               </label>
               <p className="hint">
-                A top-four break follows the preliminary rounds.
+                A top-four break follows the preliminary rounds. You can change
+                the break size later.
               </p>
               {error && (
                 <p className="error" role="alert">

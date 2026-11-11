@@ -22,12 +22,8 @@ export const field = (form: FormData, name: string) =>
   String(form.get(name) ?? "").trim();
 export const numberText = (value: number) =>
   new Intl.NumberFormat("en", { maximumFractionDigits: 2 }).format(value);
-export const stageName = (stage: string, index: number) =>
-  stage === "preliminary"
-    ? `Round ${index}`
-    : stage === "semifinal"
-      ? "Semifinals"
-      : "Final";
+export const stageName = (round: { index: number; name?: string }) =>
+  round.name ?? `Round ${round.index}`;
 export const message = (error: unknown) =>
   error instanceof Error
     ? error.message

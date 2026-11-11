@@ -5,7 +5,8 @@ import { validateBallot, winningTeam } from "./scoring.js";
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
 import type { Ballot } from "../shared/types.js";
-import { generateBreak, generateKnockout } from "./breaks.js";
+import { generateBreak, generateKnockout, setBreakSize } from "./breaks.js";
+import { isFinal } from "../shared/types.js";
 export function applyCommand(t: Tournament, command: Command) {
   if (command.type === "generateRound") {
     requireRule(
@@ -23,6 +24,10 @@ export function applyCommand(t: Tournament, command: Command) {
   }
   if (command.type === "generateBreak") {
     generateBreak(t, command);
+    return;
+  }
+  if (command.type === "setBreakSize") {
+    setBreakSize(t, command);
     return;
   }
   if (command.type === "reviewBreak") {
@@ -143,7 +148,7 @@ export function applyCommand(t: Tournament, command: Command) {
         "Confirm every debate result before completing this round.",
       );
       round.status = "completed";
-      if (round.stage === "final") {
+      if (isFinal(round)) {
         t.status = "completed";
         t.winnerId = winningTeam(
           t,
@@ -195,7 +200,7 @@ export function applyCommand(t: Tournament, command: Command) {
       confirmedAt: new Date().toISOString(),
     };
     delete debate.draft;
-    if (round.stage === "final" && round.status === "completed")
+    if (isFinal(round) && round.status === "completed")
       t.winnerId = winningTeam(t, debate, ballot);
     return;
   }

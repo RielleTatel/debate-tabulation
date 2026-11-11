@@ -1,7 +1,8 @@
 import type { PublicPage, Tournament } from "../shared/types.js";
 import { positions } from "../shared/types.js";
 import { standings } from "./standings.js";
-import { countedResult, winningTeam } from "./scoring.js";
+import { advancingTeams, countedResult, winningTeam } from "./scoring.js";
+import { breakSize, isFinal } from "../shared/types.js";
 import { requireRule } from "./rules.js";
 
 export function publicPage(t: Tournament): PublicPage {
@@ -18,12 +19,15 @@ export function publicPage(t: Tournament): PublicPage {
     format: t.format,
     slug: t.slug,
     status: t.status,
+    breakSize: breakSize(t),
     standings: table,
     champion: t.teams.find((team) => team.id === t.winnerId)?.name,
     rounds: visible.map((round) => ({
       id: round.id,
       index: round.index,
       stage: round.stage,
+      ...(round.name ? { name: round.name } : {}),
+      final: isFinal(round),
       status: round.status,
       debates: round.debates.map((debate) => ({
         id: debate.id,
@@ -44,7 +48,9 @@ export function publicPage(t: Tournament): PublicPage {
                 t.format === "BP"
                   ? round.stage === "preliminary"
                     ? { ranks: debate.result!.ballot.ranks }
-                    : { winnerId: debate.result!.ballot.winnerId }
+                    : debate.result!.ballot.advancing
+                      ? { advancing: debate.result!.ballot.advancing }
+                      : { winnerId: debate.result!.ballot.winnerId }
                   : {
                       winnerId: winningTeam(t, debate, debate.result!.ballot),
                       votes: debate.teamIds.map((id) => ({
@@ -131,7 +137,7 @@ export function exportCsv(t: Tournament, kind: string): string {
       for (const debate of round.debates)
         if (debate.result) {
           const b = debate.result.ballot,
-            winner = winningTeam(t, debate, b);
+            winners = advancingTeams(t, debate, b);
           const counted =
             round.stage === "preliminary" ? countedResult(t, debate, b) : [];
           for (const [i, id] of debate.teamIds.entries()) {
@@ -143,11 +149,11 @@ export function exportCsv(t: Tournament, kind: string): string {
               t.teams.find((team) => team.id === id)!.name,
               positions(t.format)[i],
               result?.place ?? "",
-              id === winner ? "Yes" : "No",
+              winners.includes(id) ? "Yes" : "No",
               result
                 ? t.format === "BP"
                   ? 4 - result.place
-                  : Number(id === winner)
+                  : Number(winners.includes(id))
                 : "",
               result?.total.value() ?? "",
             ]);

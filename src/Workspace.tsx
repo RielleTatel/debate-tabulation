@@ -13,7 +13,13 @@ import type {
   Tournament,
   Workspace as WorkspaceData,
 } from "../shared/types";
-import { positions } from "../shared/types";
+import {
+  breakSize,
+  breakSizeProblem,
+  eliminationName,
+  eliminationRoundCount,
+  positions,
+} from "../shared/types";
 import { api, field, message, stageName, numberText } from "./api";
 import Tables from "./Tables";
 import BallotEditor from "./BallotEditor";
@@ -38,10 +44,10 @@ function TeamSetup({ t, run }: { t: Tournament; run: Run }) {
   const plural = (n: number, word: string) =>
     `${n} ${word}${n === 1 ? "" : "s"}`;
   const fieldCheck =
-    regular < 4
+    regular < breakSize(t)
       ? {
           ready: false,
-          text: `Add ${plural(4 - regular, "more team")} to reach the top-four break. Swing teams do not count toward it.`,
+          text: `Add ${plural(breakSize(t) - regular, "more team")} to reach the ${breakSize(t)}-team break. Swing teams do not count toward it.`,
         }
       : count % roomSize
         ? {
@@ -641,7 +647,7 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
         </section>
       ) : (
         <>
-          <h2 className="print-only">{stageName(round.stage, round.index)}</h2>
+          <h2 className="print-only">{stageName(round)}</h2>
           <div className="round-controls">
             <label>
               Round
@@ -654,7 +660,7 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
               >
                 {t.rounds.map((r) => (
                   <option value={r.id} key={r.id}>
-                    {stageName(r.stage, r.index)} — {r.status}
+                    {stageName(r)} — {r.status}
                   </option>
                 ))}
               </select>
@@ -844,36 +850,94 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
   );
 }
 
+// Describes the elimination rounds a break size produces.
+function breakPlan(format: Tournament["format"], size: number) {
+  const count = eliminationRoundCount(format, size),
+    names = Array.from({ length: count }, (_, i) =>
+      eliminationName(count - 1 - i),
+    ),
+    byes =
+      format === "AP"
+        ? 2 ** Math.ceil(Math.log2(size)) - size
+        : Number.isInteger(Math.log2(size / 4))
+          ? 0
+          : size / 3;
+  return `${names.join(" → ")}.${
+    byes
+      ? ` ${byes === 1 ? "Seed 1 skips" : `Seeds 1–${byes} skip`} the ${names[0].toLowerCase()}.`
+      : ""
+  }${format === "BP" && names.length > 1 ? " Two teams advance from each room." : ""}`;
+}
+
+function BreakSize({
+  t,
+  run,
+  eligible,
+}: {
+  t: Tournament;
+  run: Run;
+  eligible: number;
+}) {
+  const size = breakSize(t),
+    sizes = Array.from(
+      { length: Math.max(eligible, size) - 1 },
+      (_, i) => i + 2,
+    ).filter((n) => !breakSizeProblem(t.format, n));
+  return (
+    <label className="break-size">
+      Break size
+      <select
+        value={size}
+        onChange={(event) =>
+          invoke(
+            run({
+              type: "setBreakSize",
+              breakSize: Number(event.target.value),
+            }),
+          )
+        }
+      >
+        {sizes.map((n) => (
+          <option key={n} value={n} disabled={n > eligible}>
+            {n} teams
+          </option>
+        ))}
+      </select>
+      <span className="hint">{breakPlan(t.format, size)}</span>
+    </label>
+  );
+}
+
 function BreakPanel({ data, run }: { data: WorkspaceData; run: Run }) {
   const t = data.tournament,
+    size = breakSize(t),
+    // Swing teams keep their rank but never break.
+    eligible = data.standings.teams.filter((row) => !row.swing),
     [reason, setReason] = useState("");
   const complete =
     t.rounds.filter(
       (r) => r.stage === "preliminary" && r.status === "completed",
     ).length === t.prelimCount;
+  const released = t.rounds.some(
+    (r) => r.stage !== "preliminary" && r.status !== "draft",
+  );
   if (!complete)
     return (
       <section className="notice subtle">
-        <h3>The top-four break</h3>
+        <h3>The {size}-team break</h3>
         <p>
           Complete all {t.prelimCount} preliminary rounds to select the
           qualifiers and seeds.
         </p>
+        <BreakSize t={t} run={run} eligible={eligible.length} />
       </section>
     );
-  const released = t.rounds.some(
-    (r) => r.stage !== "preliminary" && r.status !== "draft",
-  );
   return (
     <section className="break-panel">
       <div className="section-title">
         <div>
-          <h2>Top-four break</h2>
-          <p className="hint">
-            {t.format === "BP"
-              ? "Four teams enter the final."
-              : "Semifinals: seed 1 vs 4, seed 2 vs 3."}
-          </p>
+          <h2>{size}-team break</h2>
+          <p className="hint">{breakPlan(t.format, size)}</p>
         </div>
         {t.break && (
           <span
@@ -917,66 +981,73 @@ function BreakPanel({ data, run }: { data: WorkspaceData; run: Run }) {
           )}
         </>
       ) : (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const values = new FormData(event.currentTarget);
-            invoke(
-              run({
-                type: "generateBreak",
-                seeds: Array.from({ length: 4 }, (_, i) =>
-                  field(values, `seed${i}`),
-                ),
-                reason: field(values, "reason"),
-              }),
-            );
-          }}
-        >
-          <p>
-            Review the seeds below. Exact ties require an explicit choice and a
-            reason.
-          </p>
-          <div className="seed-inputs">
-            {Array.from({ length: 4 }, (_, i) => (
-              <label
-                key={`${i}-${t.break?.seeds[i] ?? data.standings.teams[i].teamId}`}
-              >
-                Seed {i + 1}
-                <select
-                  name={`seed${i}`}
-                  defaultValue={
-                    t.break?.seeds[i] ?? data.standings.teams[i].teamId
-                  }
-                >
-                  {data.standings.teams.map((row) => (
-                    <option
-                      key={row.teamId}
-                      value={row.teamId}
-                      disabled={row.rank !== data.standings.teams[i].rank}
+        <>
+          <BreakSize t={t} run={run} eligible={eligible.length} />
+          {eligible.length < size ? (
+            <p className="error" role="alert">
+              Only {eligible.length} teams are eligible. Choose a smaller break.
+            </p>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                const values = new FormData(event.currentTarget);
+                invoke(
+                  run({
+                    type: "generateBreak",
+                    seeds: Array.from({ length: size }, (_, i) =>
+                      field(values, `seed${i}`),
+                    ),
+                    reason: field(values, "reason"),
+                  }),
+                );
+              }}
+            >
+              <p>
+                Review the seeds below. Exact ties require an explicit choice
+                and a reason.
+              </p>
+              <div className="seed-inputs">
+                {Array.from({ length: size }, (_, i) => (
+                  <label
+                    key={`${size}-${i}-${t.break?.seeds[i] ?? eligible[i].teamId}`}
+                  >
+                    Seed {i + 1}
+                    <select
+                      name={`seed${i}`}
+                      defaultValue={t.break?.seeds[i] ?? eligible[i].teamId}
                     >
-                      {row.name} (rank {row.rank}
-                      {row.tied ? " tied" : ""})
-                    </option>
-                  ))}
-                </select>
+                      {eligible.map((row) => (
+                        <option
+                          key={row.teamId}
+                          value={row.teamId}
+                          disabled={row.rank !== eligible[i].rank}
+                        >
+                          {row.name} (rank {row.rank}
+                          {row.tied ? " tied" : ""})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              <label>
+                Resolution / review reason
+                <input
+                  name="reason"
+                  minLength={3}
+                  required={eligible.slice(0, size).some((row) => row.tied)}
+                  placeholder="For example: tied seeds resolved by drawing lots"
+                />
               </label>
-            ))}
-          </div>
-          <label>
-            Resolution / review reason
-            <input
-              name="reason"
-              minLength={3}
-              required={data.standings.teams
-                .slice(0, 4)
-                .some((row) => row.tied)}
-              placeholder="For example: tied seeds resolved by drawing lots"
-            />
-          </label>
-          <button className="primary">
-            {t.break ? "Update reviewed break" : "Confirm top-four break"}
-          </button>
-        </form>
+              <button className="primary">
+                {t.break
+                  ? "Update reviewed break"
+                  : `Confirm ${size}-team break`}
+              </button>
+            </form>
+          )}
+        </>
       )}
     </section>
   );
@@ -1240,7 +1311,11 @@ export default function Workspace() {
                 <button onClick={() => window.print()}>Print standings</button>
               </div>
             </div>
-            <Tables data={data.standings} format={t.format} />
+            <Tables
+              data={data.standings}
+              format={t.format}
+              breakSize={breakSize(t)}
+            />
             <section className="table-section">
               <div className="section-title">
                 <h2>Round results</h2>
@@ -1253,7 +1328,7 @@ export default function Workspace() {
                 .map((round) => (
                   <details key={round.id} className="round-results">
                     <summary>
-                      {stageName(round.stage, round.index)} — {round.status}
+                      {stageName(round)} — {round.status}
                     </summary>
                     <div className="table-scroll">
                       <table>
@@ -1324,7 +1399,7 @@ export default function Workspace() {
                   {t.status === "completed"
                     ? "The competition is complete"
                     : last
-                      ? `${stageName(last.stage, last.index)} is ${last.status}`
+                      ? `${stageName(last)} is ${last.status}`
                       : "Prepare the field"}
                 </p>
                 <h2>
@@ -1350,7 +1425,7 @@ export default function Workspace() {
                         : last?.status === "draft"
                           ? "Review matchups and assign judges and rooms before releasing it to everyone."
                           : prelims === t.prelimCount && !t.break
-                            ? "Review the top four and resolve any tied seeds before starting the knockouts."
+                            ? `Review the top ${breakSize(t)} and resolve any tied seeds before starting the knockouts.`
                             : "Generate a draw from the confirmed record. You can adjust it before release."}
                 </p>
                 <div className="actions">
@@ -1361,14 +1436,14 @@ export default function Workspace() {
                   ) : last?.status === "draft" ||
                     last?.status === "released" ? (
                     <button className="primary" onClick={() => goto("rounds")}>
-                      Open {stageName(last.stage, last.index).toLowerCase()}
+                      Open {stageName(last).toLowerCase()}
                     </button>
                   ) : prelims === t.prelimCount && !t.break ? (
                     <button
                       className="primary"
                       onClick={() => goto("standings")}
                     >
-                      Review top-four break
+                      Review {breakSize(t)}-team break
                     </button>
                   ) : t.status !== "completed" &&
                     t.teams.some((team) => team.swing) ? (
@@ -1400,7 +1475,7 @@ export default function Workspace() {
                     ? "Four teams. Two speakers each. Four distinct preliminary placements."
                     : "Two teams. Three speakers each. A reply from the first or second speaker."}
                 </p>
-                <span>Top-four break</span>
+                <span>{breakSize(t)}-team break</span>
               </aside>
             </section>
             {t.rounds.length > 0 && (
@@ -1412,7 +1487,7 @@ export default function Workspace() {
                     key={r.id}
                     onClick={() => setSearch({ tab: "rounds", round: r.id })}
                   >
-                    <span>{stageName(r.stage, r.index)}</span>
+                    <span>{stageName(r)}</span>
                     <span>
                       {r.debates.length}{" "}
                       {r.debates.length === 1 ? "debate" : "debates"}

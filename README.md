@@ -20,12 +20,12 @@ Alternatively, start PostgreSQL 17 with `docker compose up -d db`, copy `.env.ex
 ## Run a competition
 
 1. Create a tournament and choose BP or AP and its preliminary-round count.
-2. Add teams, speakers and judges. BP needs a multiple of four teams; AP needs an even field. Both need at least four teams for the top-four break. There is no application team-count maximum.
+2. Add teams, speakers and judges. BP needs a multiple of four teams; AP needs an even field. Both need at least as many non-swing teams as the break size (four by default). There is no application team-count maximum.
 3. Generate a draw, review or swap teams/positions, and assign an odd voting panel and chair to every room.
 4. Release the draw. Share the tournament's single **Shared page** URL with everyone.
 5. Enter each ballot, check the speaker assignments and confirm the result. A saved draft does not count.
 6. Complete the round to publish its results and update team standings. Repeat for the remaining preliminaries.
-7. Review the top four. Explicitly resolve any ties affecting qualification or seeding and record why.
+7. Choose the break size (AP: any size of two or more; BP: 4, 6, 8, 12, 16, 24…) and review the qualifiers. Explicitly resolve any ties affecting qualification or seeding and record why.
 8. Run BP's final, or AP's semifinals and final. Knockout ballots need decisions only. Completing the final publishes the champion and individual standings.
 
 Format and roster membership become fixed after the first draw is released; names remain correctable. The app assumes full participation throughout the event. Judges give their ballots to the organizer; there are no judge submission links, participant accounts, substitutions or forfeit workflows.

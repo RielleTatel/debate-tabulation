@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Round, Tournament } from "../shared/types.js";
+import { breakSize } from "../shared/types.js";
 import { requireRule } from "./rules.js";
 import { histories, standings } from "./standings.js";
 
@@ -74,9 +75,10 @@ export function generatePreliminary(t: Tournament, teamIds?: unknown): Round {
       ids.every((id) => t.teams.some((team) => team.id === id)),
     "Choose distinct registered teams for this round.",
   );
+  const regular = t.teams.filter((team) => !team.swing).length;
   requireRule(
-    t.teams.filter((team) => !team.swing).length >= 4,
-    "Register at least four teams that are not swing teams for the top-four break.",
+    regular >= breakSize(t),
+    `Register at least ${breakSize(t)} teams that are not swing teams for the ${breakSize(t)}-team break; ${regular} are registered.`,
   );
   requireRule(
     ids.length >= 4 && ids.length % size === 0,

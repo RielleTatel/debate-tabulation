@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Ballot, Debate, Round, Tournament, Vote } from "../shared/types";
-import { positions, speechKeys } from "../shared/types";
+import { isFinal, positions, speechKeys } from "../shared/types";
 import type { Run } from "./Workspace";
 import { message, numberText, stageName } from "./api";
 
 function blankBallot(t: Tournament, r: Round, d: Debate): Ballot {
   if (r.stage !== "preliminary")
     return t.format === "BP"
-      ? { winnerId: "" }
+      ? isFinal(r)
+        ? { winnerId: "" }
+        : { advancing: [] }
       : { votes: d.judgeIds.map((judgeId) => ({ judgeId, winnerId: "" })) };
   const speakers = Object.fromEntries(
     d.teamIds.map((id) => [
@@ -239,7 +241,7 @@ export default function BallotEditor({
           ×
         </button>
         <p className="muted">
-          {stageName(round.stage, round.index)} / {debate.room}
+          {stageName(round)} / {debate.room}
         </p>
         <h2 id="ballot-title">
           {debate.result ? "Review / correct result" : "Enter ballot"}
@@ -403,6 +405,36 @@ export default function BallotEditor({
                     </div>
                   </section>
                 </>
+              ) : !isFinal(round) ? (
+                <fieldset className="advancing">
+                  <legend>Teams that advance</legend>
+                  {debate.teamIds.map((id) => {
+                    const chosen = ballot.advancing?.includes(id) ?? false;
+                    return (
+                      <label className="check-label" key={id}>
+                        <input
+                          type="checkbox"
+                          checked={chosen}
+                          disabled={
+                            !chosen && (ballot.advancing?.length ?? 0) >= 2
+                          }
+                          onChange={(event) =>
+                            setBallot((previous) => ({
+                              ...previous,
+                              advancing: event.target.checked
+                                ? [...(previous.advancing ?? []), id]
+                                : (previous.advancing ?? []).filter(
+                                    (other) => other !== id,
+                                  ),
+                            }))
+                          }
+                        />
+                        {teamName(id)}
+                      </label>
+                    );
+                  })}
+                  <p className="hint">Select exactly two teams.</p>
+                </fieldset>
               ) : (
                 <label>
                   Champion
@@ -584,7 +616,11 @@ export default function BallotEditor({
                     ))}
                   </ul>
                 ) : (
-                  <p>Champion: {teamName(revision.result.ballot.winnerId!)}</p>
+                  <p>
+                    {revision.result.ballot.advancing
+                      ? `Advanced: ${revision.result.ballot.advancing.map(teamName).join(", ")}`
+                      : `Champion: ${teamName(revision.result.ballot.winnerId!)}`}
+                  </p>
                 )}
               </details>
             ))}

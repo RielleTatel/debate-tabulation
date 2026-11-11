@@ -1237,6 +1237,20 @@ tbody tr:hover {
   grid-template-columns: repeat(4, 1fr);
   gap: 14px;
 }
+.break-size {
+  max-width: 420px;
+  margin: 18px 0;
+}
+.break-size select {
+  max-width: 200px;
+}
+.advancing {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 14px 16px;
+}
 
 /* ---------- Ballot modal ---------- */
 .modal-backdrop {

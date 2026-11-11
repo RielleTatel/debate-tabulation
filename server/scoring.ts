@@ -1,5 +1,5 @@
 import type { Ballot, Debate, Round, Tournament } from "../shared/types.js";
-import { speechKeys } from "../shared/types.js";
+import { isFinal, speechKeys } from "../shared/types.js";
 import { requireRule } from "./rules.js";
 function gcd(a: bigint, b: bigint): bigint {
   while (b) [a, b] = [b, a % b];
@@ -51,6 +51,11 @@ function validMark(
     `${label} must be ${min}–${max} in ${increment === 1 ? "whole" : "half"} points.`,
   );
 }
+// The teams a confirmed result sends forward: one winner, or the two
+// advancing teams of a BP elimination room before the final.
+export function advancingTeams(t: Tournament, d: Debate, b: Ballot): string[] {
+  return b.advancing ?? [winningTeam(t, d, b)];
+}
 export function winningTeam(t: Tournament, d: Debate, b: Ballot): string {
   if (t.format === "BP") return b.winnerId ?? b.ranks![0];
   return d.teamIds
@@ -87,9 +92,17 @@ export function validateBallot(
     "Enter a ballot before confirming.",
   );
   if (round.stage !== "preliminary") {
-    if (t.format === "BP")
+    if (t.format === "AP") validateVotes(d, b);
+    else if (isFinal(round))
       requireRule(d.teamIds.includes(b.winnerId ?? ""), "Select the champion.");
-    else validateVotes(d, b);
+    else
+      requireRule(
+        Array.isArray(b.advancing) &&
+          b.advancing.length === 2 &&
+          new Set(b.advancing).size === 2 &&
+          b.advancing.every((id) => d.teamIds.includes(id)),
+        "Select the two teams that advance from this room.",
+      );
     return;
   }
   requireRule(

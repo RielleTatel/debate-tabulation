@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { Command, Round, Tournament } from "../shared/types.js";
+import type { Command, Id, Round, Tournament } from "../shared/types.js";
+import {
+  breakSize,
+  breakSizeProblem,
+  eliminationName,
+  eliminationRoundCount,
+  isFinal,
+} from "../shared/types.js";
 import { requireRule } from "./rules.js";
 import { standings } from "./standings.js";
 import { shuffled } from "./draw.js";
@@ -17,16 +24,17 @@ export function generateBreak(t: Tournament, command: Command) {
     !t.rounds.some((r) => r.stage !== "preliminary" && r.status !== "draft"),
     "This break has released matchups. Review and retain it instead of replacing it.",
   );
+  const size = breakSize(t);
   // Swing teams keep their standings rank but never break.
   const table = standings(t).teams.filter((row) => !row.swing);
   requireRule(
-    table.length >= 4,
-    "The break needs four teams that are not swing teams.",
+    table.length >= size,
+    `A ${size}-team break needs ${size} teams that are not swing teams; ${table.length} are eligible.`,
   );
   const sharesRank = (i: number) =>
       (i > 0 && table[i - 1].rank === table[i].rank) ||
       table[i + 1]?.rank === table[i].rank,
-    tied = table.slice(0, 4).some((_, i) => sharesRank(i));
+    tied = table.slice(0, size).some((_, i) => sharesRank(i));
   requireRule(
     !tied || Array.isArray(command.seeds),
     "Resolve tied qualifiers or seeds explicitly and record a reason.",
@@ -34,9 +42,12 @@ export function generateBreak(t: Tournament, command: Command) {
   );
   const seeds =
     command.seeds === undefined
-      ? table.slice(0, 4).map((row) => row.teamId)
-      : z.array(z.string().uuid()).length(4).parse(command.seeds);
-  requireRule(new Set(seeds).size === 4, "Choose four distinct break teams.");
+      ? table.slice(0, size).map((row) => row.teamId)
+      : z.array(z.string().uuid()).length(size).parse(command.seeds);
+  requireRule(
+    new Set(seeds).size === size,
+    `Choose ${size} distinct break teams.`,
+  );
   requireRule(
     seeds.every((id) => table.some((row) => row.teamId === id)),
     "Swing teams cannot break.",
@@ -56,6 +67,77 @@ export function generateBreak(t: Tournament, command: Command) {
   t.rounds = t.rounds.filter((r) => r.stage === "preliminary");
 }
 
+export function setBreakSize(t: Tournament, command: Command) {
+  const size = z.number().int().parse(command.breakSize);
+  const problem = breakSizeProblem(t.format, size);
+  requireRule(!problem, problem!);
+  requireRule(
+    !t.rounds.some((r) => r.stage !== "preliminary" && r.status !== "draft"),
+    "The break size is fixed once an elimination draw is released.",
+  );
+  if (size === breakSize(t)) return;
+  t.breakSize = size;
+  // A break chosen for another size no longer applies.
+  delete t.break;
+  t.rounds = t.rounds.filter((r) => r.stage === "preliminary");
+}
+
+const nextPow2 = (n: number) => 2 ** Math.ceil(Math.log2(n));
+// These folds follow Tabbycat's elimination draw generators: the strongest
+// remaining team meets the weakest, and BP rooms take one team from each
+// quarter of the list.
+function fold<T>(items: T[]): T[][] {
+  const half = items.length / 2,
+    bottom = items.slice(half).reverse();
+  return items.slice(0, half).map((item, i) => [item, bottom[i]]);
+}
+function fourWayFold(teams: Id[]): Id[][] {
+  const n = teams.length / 4,
+    pools = [0, 1, 2, 3].map((q) => {
+      const pool = teams.slice(q * n, (q + 1) * n);
+      return q % 2 ? pool.reverse() : pool;
+    });
+  return pools[0].map((_, i) => pools.map((pool) => pool[i]));
+}
+function advancing(t: Tournament, round: Round): Id[][] {
+  return round.debates.map((d) =>
+    t.format === "BP"
+      ? d.result!.ballot.advancing!
+      : [winningTeam(t, d, d.result!.ballot)],
+  );
+}
+function nextRooms(t: Tournament, previous: Round) {
+  if (previous.stage === "preliminary") {
+    const seeds = t.break!.seeds,
+      n = seeds.length;
+    if (t.format === "AP") {
+      // A partial first round brings the field down to a power of two.
+      const byes = nextPow2(n) - n;
+      return { byes: seeds.slice(0, byes), rooms: fold(seeds.slice(byes)) };
+    }
+    const byes = Number.isInteger(Math.log2(n / 4)) ? 0 : n / 3;
+    return {
+      byes: seeds.slice(0, byes),
+      rooms: fourWayFold(seeds.slice(byes)),
+    };
+  }
+  const through = advancing(t, previous),
+    byes = previous.byes ?? [];
+  if (t.format === "AP")
+    return { byes: [], rooms: fold([...byes, ...through.flat()]) };
+  if (byes.length) {
+    const half = byes.length / 2,
+      bottom = byes.slice(half).reverse();
+    return {
+      byes: [],
+      rooms: byes
+        .slice(0, half)
+        .map((seed, i) => [seed, bottom[i], ...through[i]]),
+    };
+  }
+  return { byes: [], rooms: fold(through).map((pairs) => pairs.flat()) };
+}
+
 export function generateKnockout(t: Tournament) {
   requireRule(
     t.status !== "completed",
@@ -63,7 +145,7 @@ export function generateKnockout(t: Tournament) {
   );
   requireRule(
     t.break && !t.break.reviewRequired,
-    "Generate or review the top-four break first.",
+    "Generate or review the break first.",
   );
   const existing = t.rounds.at(-1),
     replace = existing?.status === "draft";
@@ -72,28 +154,19 @@ export function generateKnockout(t: Tournament) {
     previous?.status === "completed",
     "Complete the current round before creating the next draw.",
   );
-  requireRule(previous.stage !== "final", "The final has already been played.");
-  const stage =
-    t.format === "AP" && previous.stage === "preliminary"
-      ? "semifinal"
-      : "final";
-  let rooms: string[][];
-  if (t.format === "BP") rooms = [shuffled(t.break.seeds)];
-  else if (stage === "semifinal")
-    rooms = [
-      [t.break.seeds[0], t.break.seeds[3]],
-      [t.break.seeds[1], t.break.seeds[2]],
-    ].map(shuffled);
-  else
-    rooms = [
-      shuffled(
-        previous.debates.map((d) => winningTeam(t, d, d.result!.ballot)),
-      ),
-    ];
+  requireRule(!isFinal(previous), "The final has already been played.");
+  const { byes, rooms } = nextRooms(t, previous),
+    played = t.rounds.filter(
+      (r) => r.stage === "elimination" && !(replace && r === existing),
+    ).length;
   const round: Round = {
     id: randomUUID(),
     index: t.rounds.length + (replace ? 0 : 1),
-    stage,
+    stage: "elimination",
+    name: eliminationName(
+      eliminationRoundCount(t.format, t.break.seeds.length) - played - 1,
+    ),
+    ...(byes.length ? { byes } : {}),
     status: "draft",
     pointSnapshot: {},
     pullups: [],
@@ -102,7 +175,7 @@ export function generateKnockout(t: Tournament) {
     debates: rooms.map((teamIds, i) => ({
       id: randomUUID(),
       room: `Room ${i + 1}`,
-      teamIds,
+      teamIds: shuffled(teamIds),
       judgeIds: [],
       bracket: 0,
       motion: "",

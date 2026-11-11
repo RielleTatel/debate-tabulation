@@ -1,5 +1,5 @@
 export type Format = "BP" | "AP";
-export type Stage = "preliminary" | "semifinal" | "final";
+export type Stage = "preliminary" | "elimination";
 export type Id = string;
 export interface Speaker {
   id: Id;
@@ -26,6 +26,8 @@ export interface Ballot {
   speakers?: Record<Id, Id[]>;
   iron?: Id[];
   ranks?: Id[];
+  // The two teams leaving a BP elimination room other than the final.
+  advancing?: Id[];
   scores?: Record<Id, number>;
   votes?: Vote[];
   winnerId?: Id;
@@ -56,6 +58,10 @@ export interface Round {
   id: Id;
   index: number;
   stage: Stage;
+  // Elimination rounds are named from the final back, as in Tabbycat.
+  name?: string;
+  // Seeds that skip a partial elimination round.
+  byes?: Id[];
   status: "draft" | "released" | "completed";
   debates: Debate[];
   pointSnapshot: Record<Id, number>;
@@ -69,6 +75,8 @@ export interface Tournament {
   name: string;
   format: Format;
   prelimCount: number;
+  // Older tournaments have no stored size and keep the top-four break.
+  breakSize?: number;
   ruleVersion: string;
   version: number;
   status: "setup" | "running" | "completed";
@@ -133,10 +141,13 @@ export interface PublicPage {
   format: Format;
   slug: string;
   status: Tournament["status"];
+  breakSize: number;
   rounds: {
     id: Id;
     index: number;
     stage: Stage;
+    name?: string;
+    final: boolean;
     status: Round["status"];
     debates: {
       id: Id;
@@ -146,6 +157,7 @@ export interface PublicPage {
       motion?: string;
       result?: {
         ranks?: Id[];
+        advancing?: Id[];
         winnerId?: Id;
         votes?: { teamId: Id; count: number }[];
       };
@@ -163,3 +175,32 @@ export const speechKeys = (ids: Id[]): string[] =>
   ids.map((id, i) => (ids.indexOf(id) === i ? id : `${id}:iron`));
 export const positions = (format: Format): string[] =>
   format === "BP" ? ["OG", "OO", "CG", "CO"] : ["Government", "Opposition"];
+export const breakSize = (t: Pick<Tournament, "breakSize">): number =>
+  t.breakSize ?? 4;
+const isPow2 = (n: number) =>
+  Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0;
+// As in Tabbycat, any AP break of two or more works, while a BP break must
+// be four or six times a power of two so that rooms stay full.
+export function breakSizeProblem(format: Format, size: number) {
+  if (!Number.isInteger(size) || size < 2)
+    return "The break needs at least two teams.";
+  if (format === "BP" && !isPow2(size / 4) && !isPow2(size / 6))
+    return "A BP break must be 4, 6, 8, 12, 16, 24, 32… teams so every room is full.";
+}
+export const eliminationRoundCount = (format: Format, size: number) =>
+  Math.ceil(Math.log2(format === "BP" ? size / 2 : size));
+const eliminationNames = [
+  "Grand Final",
+  "Semifinals",
+  "Quarterfinals",
+  "Octofinals",
+  "Double-Octofinals",
+  "Triple-Octofinals",
+];
+export const eliminationName = (remaining: number) =>
+  eliminationNames[remaining] ?? "Elimination round";
+// The final is the one elimination room that no seed skips.
+export const isFinal = (round: Pick<Round, "stage" | "debates" | "byes">) =>
+  round.stage === "elimination" &&
+  round.debates.length === 1 &&
+  !round.byes?.length;

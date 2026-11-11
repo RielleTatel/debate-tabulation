@@ -288,7 +288,16 @@ for (const format of ["BP", "AP"] as const) {
                     ][j][k],
                   ),
                 );
-          } else
+          } else if (
+            await dialog
+              .getByRole("group", { name: "Teams that advance" })
+              .count()
+          )
+            for (const team of teams.slice(0, 2))
+              await dialog
+                .getByRole("checkbox", { name: team, exact: true })
+                .check();
+          else
             await dialog
               .getByRole("combobox", { name: "Champion", exact: true })
               .selectOption({ label: winner });
@@ -381,11 +390,20 @@ for (const format of ["BP", "AP"] as const) {
         exact: true,
       }),
     ).toBeVisible();
+    // BP breaks all eight teams into two semifinal rooms.
+    const size = format === "BP" ? 8 : 4;
+    if (format === "BP")
+      await page
+        .getByRole("combobox", { name: /^Break size/ })
+        .selectOption(String(size));
+    await expect(
+      page.getByRole("heading", { name: `${size}-team break`, exact: true }),
+    ).toBeVisible();
     await page
       .getByLabel("Resolution / review reason")
       .fill("Equal seeds resolved by drawing lots.");
     await page
-      .getByRole("button", { name: "Confirm top-four break", exact: true })
+      .getByRole("button", { name: `Confirm ${size}-team break`, exact: true })
       .click();
     await expect(
       page.getByText("Break reviewed", { exact: true }),
@@ -405,9 +423,9 @@ for (const format of ["BP", "AP"] as const) {
     await page
       .getByRole("button", { name: "Generate next round", exact: true })
       .click();
-    await prepareRound(format === "BP" ? 1 : 2);
+    await prepareRound(2);
     let champion = await scoreRound(false);
-    if (format === "AP") {
+    {
       await page
         .getByRole("button", { name: "Generate next round", exact: true })
         .click();

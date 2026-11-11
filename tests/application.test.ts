@@ -11,6 +11,7 @@ import type {
   Tournament,
   Workspace,
 } from "../shared/types.js";
+import { breakSize, isFinal } from "../shared/types.js";
 
 const pool = database(
   process.env.TEST_DATABASE_URL ??
@@ -90,7 +91,9 @@ function exampleBallot(
   );
   if (t.rounds[roundIndex].stage !== "preliminary")
     return t.format === "BP"
-      ? { winnerId: debate.teamIds[0] }
+      ? isFinal(t.rounds[roundIndex])
+        ? { winnerId: debate.teamIds[0] }
+        : { advancing: debate.teamIds.slice(0, 2) }
       : {
           votes: debate.judgeIds.map((judgeId) => ({
             judgeId,
@@ -1287,7 +1290,7 @@ describe("championship progression", () => {
       })
     ).tournament;
     t = (await send(t, { type: "generateRound" })).tournament;
-    expect(t.rounds[1].stage).toBe("semifinal");
+    expect(t.rounds[1].name).toBe("Semifinals");
     expect(new Set(t.rounds[1].debates[0].teamIds)).toEqual(
       new Set([seeds[0], seeds[3]]),
     );
@@ -1313,6 +1316,206 @@ describe("championship progression", () => {
       ),
     ).toBe(true);
     expect(page.standings.replies).toHaveLength(4);
+  });
+});
+
+describe("configurable break size", () => {
+  // Plays every preliminary round, then breaks in standings order.
+  async function broken(format: Format, count: number, size: number) {
+    let t = await event(format, count, 1);
+    t = (await send(t, { type: "setBreakSize", breakSize: size })).tournament;
+    t = (await send(t, { type: "generateRound" })).tournament;
+    t = await confirmAndComplete(await assignAndRelease(t));
+    const table = (await agent.get(`/api/tournaments/${t.id}`)).body
+      .standings as Workspace["standings"];
+    const seeds = table.teams.slice(0, size).map((row) => row.teamId);
+    t = (
+      await send(t, {
+        type: "generateBreak",
+        seeds,
+        reason: "Tied seeds resolved by drawing lots.",
+      })
+    ).tournament;
+    return { t, seeds };
+  }
+  const teams = (t: Tournament, round: number) =>
+    t.rounds[round].debates.map((d) => new Set(d.teamIds));
+  async function play(t: Tournament) {
+    t = (await send(t, { type: "generateRound" })).tournament;
+    return confirmAndComplete(await assignAndRelease(t));
+  }
+
+  test("a new tournament keeps the top-four break by default", async () => {
+    const t = await event("AP", 4);
+    expect(breakSize(t)).toBe(4);
+  });
+
+  test("AP 8-team break folds 1v8 to 4v5 and re-folds winners by room", async () => {
+    let { t, seeds: s } = await broken("AP", 8, 8);
+    expect(t.break!.seeds).toHaveLength(8);
+    t = (await send(t, { type: "generateRound" })).tournament;
+    expect(t.rounds[1]).toMatchObject({
+      stage: "elimination",
+      name: "Quarterfinals",
+    });
+    expect(teams(t, 1)).toEqual([
+      new Set([s[0], s[7]]),
+      new Set([s[1], s[6]]),
+      new Set([s[2], s[5]]),
+      new Set([s[3], s[4]]),
+    ]);
+    t = await confirmAndComplete(await assignAndRelease(t));
+    const qf = t.rounds[1].debates.map(
+      (d) => d.result!.ballot.votes![0].winnerId,
+    );
+    t = await play(t);
+    expect(t.rounds[2].name).toBe("Semifinals");
+    expect(teams(t, 2)).toEqual([
+      new Set([qf[0], qf[3]]),
+      new Set([qf[1], qf[2]]),
+    ]);
+    t = await play(t);
+    expect(t.rounds[3].name).toBe("Grand Final");
+    expect(t.status).toBe("completed");
+    expect(t.winnerId).toBe(
+      t.rounds[3].debates[0].result!.ballot.votes![0].winnerId,
+    );
+  });
+
+  test("AP 6-team break gives the top two seeds a bye through a partial round", async () => {
+    let { t, seeds: s } = await broken("AP", 6, 6);
+    t = (await send(t, { type: "generateRound" })).tournament;
+    expect(t.rounds[1].name).toBe("Quarterfinals");
+    expect(t.rounds[1].byes).toEqual([s[0], s[1]]);
+    expect(teams(t, 1)).toEqual([new Set([s[2], s[5]]), new Set([s[3], s[4]])]);
+    t = await confirmAndComplete(await assignAndRelease(t));
+    const qf = t.rounds[1].debates.map(
+      (d) => d.result!.ballot.votes![0].winnerId,
+    );
+    t = await play(t);
+    expect(t.rounds[2].name).toBe("Semifinals");
+    expect(teams(t, 2)).toEqual([
+      new Set([s[0], qf[1]]),
+      new Set([s[1], qf[0]]),
+    ]);
+    t = await play(t);
+    expect(t.rounds[3].name).toBe("Grand Final");
+    expect(t.status).toBe("completed");
+  });
+
+  test("BP 8-team break four-way folds, and two teams advance from each room", async () => {
+    let { t, seeds: s } = await broken("BP", 8, 8);
+    t = (await send(t, { type: "generateRound" })).tournament;
+    expect(t.rounds[1].name).toBe("Semifinals");
+    expect(teams(t, 1)).toEqual([
+      new Set([s[0], s[3], s[4], s[7]]),
+      new Set([s[1], s[2], s[5], s[6]]),
+    ]);
+    t = await assignAndRelease(t);
+    const room = t.rounds[1].debates[0];
+    for (const advancing of [
+      [room.teamIds[0]],
+      [room.teamIds[0], room.teamIds[0]],
+    ])
+      expect(
+        (
+          await agent.post(`/api/tournaments/${t.id}/commands`).send({
+            version: t.version,
+            type: "confirmBallot",
+            roundId: t.rounds[1].id,
+            debateId: room.id,
+            ballot: { advancing },
+          })
+        ).status,
+      ).toBe(400);
+    t = await confirmAndComplete(t);
+    const advanced = t.rounds[1].debates.flatMap(
+      (d) => d.result!.ballot.advancing!,
+    );
+    t = await play(t);
+    expect(t.rounds[2].name).toBe("Grand Final");
+    expect(teams(t, 2)).toEqual([new Set(advanced)]);
+    expect(t.status).toBe("completed");
+    const page = (await request(app).get(`/api/public/${t.slug}`))
+      .body as PublicPage;
+    expect(page.rounds[1].debates[0].result!.advancing).toEqual(
+      t.rounds[1].debates[0].result!.ballot.advancing,
+    );
+    expect(page.rounds.map((r) => r.final)).toEqual([false, false, true]);
+    const csv = await agent.get(`/api/tournaments/${t.id}/export/results`);
+    expect(csv.status).toBe(200);
+  });
+
+  test("BP 12-team break skips the top third through a partial round", async () => {
+    let { t, seeds: s } = await broken("BP", 12, 12);
+    t = (await send(t, { type: "generateRound" })).tournament;
+    expect(t.rounds[1].name).toBe("Quarterfinals");
+    expect(t.rounds[1].byes).toEqual(s.slice(0, 4));
+    expect(teams(t, 1)).toEqual([
+      new Set([s[4], s[7], s[8], s[11]]),
+      new Set([s[5], s[6], s[9], s[10]]),
+    ]);
+    t = await confirmAndComplete(await assignAndRelease(t));
+    const adv = t.rounds[1].debates.map((d) => d.result!.ballot.advancing!);
+    t = await play(t);
+    expect(t.rounds[2].name).toBe("Semifinals");
+    expect(teams(t, 2)).toEqual([
+      new Set([s[0], s[3], ...adv[0]]),
+      new Set([s[1], s[2], ...adv[1]]),
+    ]);
+    t = await play(t);
+    expect(t.rounds[3].name).toBe("Grand Final");
+    expect(t.status).toBe("completed");
+  });
+
+  test("break sizes are validated against the format and the eligible field", async () => {
+    let t = await event("BP", 8, 1);
+    for (const size of [1, 2, 10, 20])
+      expect(
+        (
+          await agent
+            .post(`/api/tournaments/${t.id}/commands`)
+            .send({ version: t.version, type: "setBreakSize", breakSize: size })
+        ).status,
+      ).toBe(400);
+    t = (await send(t, { type: "setBreakSize", breakSize: 16 })).tournament;
+    // Too few teams for a 16-team break: the draw explains the shortfall.
+    expect(
+      (
+        await agent
+          .post(`/api/tournaments/${t.id}/commands`)
+          .send({ version: t.version, type: "generateRound" })
+      ).status,
+    ).toBe(400);
+    t = (await send(t, { type: "setBreakSize", breakSize: 4 })).tournament;
+    t = (await send(t, { type: "generateRound" })).tournament;
+    t = await confirmAndComplete(await assignAndRelease(t));
+    t = (await send(t, { type: "setBreakSize", breakSize: 8 })).tournament;
+    expect(
+      (
+        await agent
+          .post(`/api/tournaments/${t.id}/commands`)
+          .send({ version: t.version, type: "generateBreak", seeds: [] })
+      ).status,
+    ).toBe(400);
+    const table = (await agent.get(`/api/tournaments/${t.id}`)).body
+      .standings as Workspace["standings"];
+    t = (
+      await send(t, {
+        type: "generateBreak",
+        seeds: table.teams.map((row) => row.teamId),
+        reason: "Tied seeds resolved by drawing lots.",
+      })
+    ).tournament;
+    t = await assignAndRelease(
+      (await send(t, { type: "generateRound" })).tournament,
+    );
+    const locked = await agent
+      .post(`/api/tournaments/${t.id}/commands`)
+      .send({ version: t.version, type: "setBreakSize", breakSize: 4 });
+    expect(locked.status).toBe(400);
+    expect(locked.body.error).toMatch(/released/);
+    expect(breakSize(t)).toBe(8);
   });
 });
 
@@ -1619,7 +1822,7 @@ describe("corrections and championship integrity", () => {
     ).tournament;
     expect(t.break!.seeds).toEqual(originalSeeds);
     t = (await send(t, { type: "generateRound" })).tournament;
-    expect(t.rounds[1].stage).toBe("final");
+    expect(t.rounds[1].name).toBe("Grand Final");
   });
   test("corrections retain earlier values, require draft review and preserve released matchups", async () => {
     let t = await confirmAndComplete(await released("BP", false, 2));
