@@ -1,0 +1,53 @@
+{
+  "name": "floor-tabulation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k \"tsx watch --env-file-if-exists=.env server/index.ts\" \"vite --host 127.0.0.1\"",
+    "build": "tsc --noEmit && vite build && tsc -p tsconfig.server.json",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write src server shared tests *.config.ts tsconfig*.json package.json index.html",
+    "start": "node --env-file-if-exists=.env build/server/index.js",
+    "db:migrate": "tsx --env-file-if-exists=.env server/manage.ts migrate",
+    "organizer:create": "tsx --env-file-if-exists=.env server/manage.ts organizer",
+    "db:local": "node scripts/local-db.mjs",
+    "db:stop": "node scripts/local-db.mjs stop",
+    "setup:local": "node scripts/setup-local.mjs",
+    "db:backup": "node --env-file-if-exists=.env scripts/backup.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest --watch --reporter=dot",
+    "test:browser": "playwright test",
+    "test:production": "node scripts/verify-production.mjs"
+  },
+  "dependencies": {
+    "connect-pg-simple": "^10.0.0",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-session": "^1.18.2",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-router-dom": "^7.9.5",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "@types/connect-pg-simple": "^7.0.3",
+    "@types/express": "^5.0.5",
+    "@types/express-session": "^1.18.2",
+    "@types/node": "^24.10.0",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@types/supertest": "^6.0.3",
+    "@vitejs/plugin-react": "^5.1.0",
+    "concurrently": "^9.2.1",
+    "prettier": "^3.9.10",
+    "supertest": "^7.1.4",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.2",
+    "vitest": "^4.0.8"
+  }
+}
