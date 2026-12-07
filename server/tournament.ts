@@ -7,7 +7,50 @@ import { isDeepStrictEqual } from "node:util";
 import type { Ballot } from "../shared/types.js";
 import { generateBreak, generateKnockout, setBreakSize } from "./breaks.js";
 import { isFinal } from "../shared/types.js";
+import { feedbackAssignments, feedbackKey } from "../shared/judgeFeedback.js";
 export function applyCommand(t: Tournament, command: Command) {
+  if (command.type === "setJudgeBaseScore") {
+    const judge = t.judges.find((item) => item.id === command.judgeId);
+    requireRule(judge, "Judge not found.", 404);
+    const score = z
+      .number()
+      .min(1)
+      .max(10)
+      .multipleOf(0.1)
+      .nullable()
+      .parse(command.score);
+    if (score === null) delete judge.baseScore;
+    else judge.baseScore = score;
+    return;
+  }
+  if (
+    command.type === "setJudgeFeedbackWeight" ||
+    command.type === "confirmJudgeBreak"
+  ) {
+    const round = t.rounds.find((item) => item.id === command.roundId);
+    requireRule(round && round.status !== "draft", "Select a released round.");
+    if (command.type === "setJudgeFeedbackWeight") {
+      round.judgeFeedbackWeight = z
+        .number()
+        .int()
+        .min(0)
+        .max(100)
+        .parse(command.weight);
+      return;
+    }
+    requireRule(
+      round.status === "completed" && round.stage === "preliminary",
+      "Select a completed preliminary round to confirm the judge break.",
+    );
+    const judgeIds = z.array(z.string().uuid()).min(1).parse(command.judgeIds);
+    requireRule(
+      new Set(judgeIds).size === judgeIds.length &&
+        judgeIds.every((id) => t.judges.some((judge) => judge.id === id)),
+      "Choose distinct registered judges.",
+    );
+    t.judgeBreak = { roundId: round.id, judgeIds };
+    return;
+  }
   if (command.type === "generateRound") {
     requireRule(
       t.status !== "completed",
@@ -46,6 +89,8 @@ export function applyCommand(t: Tournament, command: Command) {
       "completeRound",
       "reviewRound",
       "setMotion",
+      "setOralist",
+      "saveJudgeFeedback",
     ].includes(command.type)
   ) {
     const round = t.rounds.find((r) => r.id === command.roundId);
@@ -85,6 +130,8 @@ export function applyCommand(t: Tournament, command: Command) {
         !ids.length || ids.includes(debate.chairId!),
         "The chair must be an assigned judge.",
       );
+      if (debate.oralistId && !ids.includes(debate.oralistId))
+        delete debate.oralistId;
       if (typeof command.motion === "string")
         debate.motion = command.motion.trim();
       return;
@@ -137,6 +184,10 @@ export function applyCommand(t: Tournament, command: Command) {
         round.debates.every((d) => !d.draft && !d.result),
         "Ballots have been entered for this round, so its draw stays released.",
       );
+      requireRule(
+        !round.debates.some((d) => d.judgeFeedback?.length),
+        "Judge feedback has been entered for this round, so its draw stays released.",
+      );
       // The tournament stays running, so team membership remains fixed.
       round.status = "draft";
       round.manualChanges.push("Draw unreleased for changes");
@@ -156,6 +207,48 @@ export function applyCommand(t: Tournament, command: Command) {
           round.debates[0].result!.ballot,
         );
       }
+      return;
+    }
+    if (command.type === "setOralist" || command.type === "saveJudgeFeedback") {
+      requireRule(
+        debate && round.status !== "draft",
+        "Release the draw before entering judge feedback.",
+      );
+      if (command.type === "setOralist") {
+        const judgeId = z.string().uuid().parse(command.judgeId);
+        requireRule(
+          debate.judgeIds.includes(judgeId),
+          "Choose a judge assigned to this room.",
+        );
+        if (judgeId === (debate.oralistId ?? debate.chairId)) return;
+        requireRule(
+          !debate.judgeFeedback?.some(
+            (entry) => entry.kind === "team-to-oralist",
+          ),
+          "The oral adjudicator cannot change after team feedback is entered.",
+        );
+        debate.oralistId = judgeId;
+        return;
+      }
+      const assignment = feedbackAssignments(debate).find(
+        (entry) =>
+          entry.kind === command.kind &&
+          entry.sourceId === command.sourceId &&
+          entry.judgeId === command.judgeId,
+      );
+      requireRule(assignment, "Choose a feedback assignment from this debate.");
+      const score = z.number().int().min(1).max(10).parse(command.score);
+      const comment = z
+        .string()
+        .trim()
+        .max(2000)
+        .parse(command.comment ?? "");
+      const key = feedbackKey(assignment);
+      const entries = (debate.judgeFeedback ??= []);
+      const index = entries.findIndex((entry) => feedbackKey(entry) === key);
+      const record = { ...assignment, score, comment };
+      if (index < 0) entries.push(record);
+      else entries[index] = record;
       return;
     }
     requireRule(

@@ -2,10 +2,13 @@ import type { PublicPage, Tournament } from "../shared/types.js";
 import { positions } from "../shared/types.js";
 import { standings } from "./standings.js";
 import { advancingTeams, countedResult, winningTeam } from "./scoring.js";
-import { breakSize, isFinal } from "../shared/types.js";
+import { breakSize, isFinal, teamEmoji } from "../shared/types.js";
 import { requireRule } from "./rules.js";
 
 export function publicPage(t: Tournament): PublicPage {
+  const emojiByTeam = new Map(
+    t.teams.map((team, index) => [team.id, teamEmoji(index)]),
+  );
   const visible = t.rounds.filter((round) => round.status !== "draft");
   const table = visible.length
     ? standings(t, true)
@@ -37,6 +40,7 @@ export function publicPage(t: Tournament): PublicPage {
           name: t.teams.find((team) => team.id === id)!.name,
           position: positions(t.format)[i],
           swing: Boolean(t.teams.find((team) => team.id === id)!.swing),
+          emoji: emojiByTeam.get(id)!,
         })),
         judges: debate.judgeIds.map(
           (id) => t.judges.find((judge) => judge.id === id)!.name,

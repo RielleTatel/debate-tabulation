@@ -40,16 +40,21 @@ export default function BallotEditor({
   debate,
   run,
   onClose,
+  readOnly = false,
 }: {
   t: Tournament;
   round: Round;
   debate: Debate;
   run: Run;
   onClose: () => void;
+  readOnly?: boolean;
 }) {
   const [ballot, setBallot] = useState<Ballot>(() =>
       structuredClone(
-        debate.draft ?? debate.result?.ballot ?? blankBallot(t, round, debate),
+        (readOnly
+          ? debate.result?.ballot
+          : (debate.draft ?? debate.result?.ballot)) ??
+          blankBallot(t, round, debate),
       ),
     ),
     [reason, setReason] = useState(""),
@@ -79,7 +84,7 @@ export default function BallotEditor({
       if (event.key === "Tab" && el) {
         const elements = Array.from(
           el.querySelectorAll<HTMLElement>(
-            "button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled])",
+            "button:enabled,input:enabled,select:enabled,textarea:enabled,summary",
           ),
         );
         const first = elements[0],
@@ -244,15 +249,23 @@ export default function BallotEditor({
           {stageName(round)} / {debate.room}
         </p>
         <h2 id="ballot-title">
-          {debate.result ? "Review / correct result" : "Enter ballot"}
+          {readOnly
+            ? "Confirmed ballot"
+            : debate.result
+              ? "Review / correct result"
+              : "Enter ballot"}
         </h2>
-        <p className="hint">
-          {t.format === "BP"
-            ? "One agreed panel decision."
-            : preliminary
-              ? "Enter every voting judge’s ballot. Marks from the majority judges count for both teams."
-              : "Record each judge’s vote. Knockout speech marks are not required."}
-        </p>
+        {readOnly ? (
+          debate.motion && <p className="motion">{debate.motion}</p>
+        ) : (
+          <p className="hint">
+            {t.format === "BP"
+              ? "One agreed panel decision."
+              : preliminary
+                ? "Enter every voting judge’s ballot. Marks from the majority judges count for both teams."
+                : "Record each judge’s vote. Knockout speech marks are not required."}
+          </p>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -261,10 +274,10 @@ export default function BallotEditor({
         <form
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
-            void save(true);
+            if (!readOnly) void save(true);
           }}
         >
-          <fieldset disabled={saving} className="ballot-fields">
+          <fieldset disabled={saving || readOnly} className="ballot-fields">
             {preliminary && (
               <section className="speech-order">
                 <h3>Speaker order</h3>
@@ -531,7 +544,7 @@ export default function BallotEditor({
                 })}
               </div>
             )}
-            {debate.result && (
+            {!readOnly && debate.result && (
               <label className="correction-reason">
                 Correction reason
                 <textarea
@@ -543,22 +556,24 @@ export default function BallotEditor({
                 />
               </label>
             )}
-            <div className="modal-actions">
-              <button className="primary" type="submit">
-                {debate.result ? "Confirm correction" : "Confirm result"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void save(false);
-                }}
-              >
-                Save draft
-              </button>
-              <button type="button" className="text-button" onClick={onClose}>
-                Cancel
-              </button>
-            </div>
+            {!readOnly && (
+              <div className="modal-actions">
+                <button className="primary" type="submit">
+                  {debate.result ? "Confirm correction" : "Confirm result"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void save(false);
+                  }}
+                >
+                  Save draft
+                </button>
+                <button type="button" className="text-button" onClick={onClose}>
+                  Cancel
+                </button>
+              </div>
+            )}
           </fieldset>
         </form>
         {debate.revisions.length > 0 && (

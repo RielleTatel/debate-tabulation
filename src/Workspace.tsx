@@ -19,10 +19,14 @@ import {
   eliminationName,
   eliminationRoundCount,
   positions,
+  teamEmoji,
 } from "../shared/types";
-import { api, field, message, stageName, numberText } from "./api";
+import { api, field, message, stageName } from "./api";
 import Tables from "./Tables";
 import BallotEditor from "./BallotEditor";
+import RoundResults from "./RoundResults";
+import JudgeFeedback from "./JudgeFeedback";
+import JudgeStandings from "./JudgeStandings";
 
 export type Run = (command: Command) => Promise<Tournament>;
 const invoke = (operation: Promise<unknown>) => {
@@ -325,8 +329,8 @@ function DebatePanel({
   const t = data.tournament,
     labels = positions(t.format);
   return (
-    <article className="debate" aria-label={`Debate in ${debate.room}`}>
-      <div className="debate-title">
+    <article className="draw-row" aria-label={`Debate in ${debate.room}`}>
+      <div className="draw-room-cell">
         <h3>{debate.room}</h3>
         <span
           className={`badge ${debate.result ? "completed" : round.status === "draft" ? "draft" : "pending"}`}
@@ -340,150 +344,176 @@ function DebatePanel({
                 : "Awaiting ballot"}
         </span>
       </div>
-      <ul className="matchup">
-        {debate.teamIds.map((id, i) => {
-          const team = t.teams.find((team) => team.id === id)!,
-            history = data.histories[id];
-          return (
-            <li key={id}>
-              <span className="position">{labels[i]}</span>
-              <div>
+      {debate.teamIds.map((id, i) => {
+        const team = t.teams.find((team) => team.id === id)!,
+          history = data.histories[id],
+          side = i % 2 === 0 ? "government" : "opposition";
+        return (
+          <div className={`draw-team-cell ${side}`} key={id}>
+            <span className="position">{labels[i]}</span>
+            <div className="draw-team-copy">
+              <div className="draw-team-name matchup">
+                <span
+                  className="team-mark"
+                  aria-hidden="true"
+                  title={`${team.name} team marker`}
+                >
+                  {teamEmoji(t.teams.indexOf(team))}
+                </span>
                 <strong>{team.name}</strong>
-                {team.swing && <span className="badge swing">Swing</span>}
-                {team.institution && <small>{team.institution}</small>}
-                <details className="history">
-                  <summary>History</summary>
-                  <p>
-                    {labels
-                      .map(
-                        (label, index) =>
-                          `${label}: ${history.positions[index]}`,
-                      )
-                      .join(" / ")}
-                  </p>
-                  <p>Prior pullups: {history.pullups}</p>
-                  <p>
-                    Opponents:{" "}
-                    {history.opponents.length
-                      ? history.opponents
-                          .map(
-                            (other) =>
-                              t.teams.find((team) => team.id === other)?.name,
-                          )
-                          .join(", ")
-                      : "None yet"}
-                  </p>
-                </details>
               </div>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="hint">
-        {debate.judgeIds.length
-          ? `Judges: ${debate.judgeIds.map((id) => t.judges.find((j) => j.id === id)?.name).join(", ")}`
-          : "Assign judges before releasing this draw."}
-      </p>
-      {round.status === "draft" ? (
-        <details className="assignment">
-          <summary>Edit room & judges</summary>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const values = new FormData(event.currentTarget);
-              const ids = values.getAll("judges").map(String);
-              invoke(
-                run({
-                  type: "assignDebate",
-                  roundId: round.id,
-                  debateId: debate.id,
-                  room: field(values, "room"),
-                  judgeIds: ids,
-                  chairId: field(values, "chair") || ids[0],
-                  motion: field(values, "motion"),
-                }),
-              );
-            }}
-          >
-            <label>
-              Room label
-              <input name="room" defaultValue={debate.room} required />
-            </label>
-            <fieldset className="judge-choices">
-              <legend>Voting judges</legend>
-              {t.judges.map((judge) => (
-                <label key={judge.id}>
-                  <input
-                    name="judges"
-                    type="checkbox"
-                    value={judge.id}
-                    defaultChecked={debate.judgeIds.includes(judge.id)}
-                    disabled={round.debates.some(
-                      (other) =>
-                        other.id !== debate.id &&
-                        other.judgeIds.includes(judge.id),
-                    )}
-                  />
-                  {judge.name}
-                </label>
-              ))}
-              {!t.judges.length && (
-                <p className="hint">Add judges in Teams & judges first.</p>
-              )}
-            </fieldset>
-            <label>
-              Chair
-              <select name="chair" defaultValue={debate.chairId ?? ""}>
-                <option value="">First selected judge</option>
-                {t.judges.map((j) => (
-                  <option key={j.id} value={j.id}>
-                    {j.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Motion
-              <input name="motion" defaultValue={debate.motion} />
-            </label>
-            <button>Save room & judges</button>
-          </form>
-        </details>
-      ) : (
-        <>
-          <button className={debate.result ? "" : "primary"} onClick={onBallot}>
-            {debate.result
-              ? "Review / correct result"
-              : debate.draft
-                ? "Continue ballot"
-                : "Enter ballot"}
-          </button>
-          <details className="motion-edit">
-            <summary>
-              {debate.motion ? "View / edit motion" : "Record selected motion"}
-            </summary>
+              {team.swing && <span className="badge swing">Swing</span>}
+              {team.institution && <small>{team.institution}</small>}
+              <details className="history">
+                <summary>History</summary>
+                <p>
+                  {labels
+                    .map(
+                      (label, index) => `${label}: ${history.positions[index]}`,
+                    )
+                    .join(" / ")}
+                </p>
+                <p>Prior pullups: {history.pullups}</p>
+                <p>
+                  Opponents:{" "}
+                  {history.opponents.length
+                    ? history.opponents
+                        .map(
+                          (other) =>
+                            t.teams.find((team) => team.id === other)?.name,
+                        )
+                        .join(", ")
+                    : "None yet"}
+                </p>
+              </details>
+            </div>
+          </div>
+        );
+      })}
+      <div className="draw-judges-cell">
+        <span className="draw-cell-label">Judges</span>
+        <p className="draw-judges">
+          {debate.judgeIds.length
+            ? `Judges: ${debate.judgeIds
+                .map((id) => t.judges.find((j) => j.id === id)?.name)
+                .join(", ")}`
+            : "Assign judges before releasing this draw."}
+        </p>
+      </div>
+      <div className="draw-row-actions">
+        {round.status === "draft" ? (
+          <details className="assignment">
+            <summary>Edit room & judges</summary>
             <form
               onSubmit={(event) => {
                 event.preventDefault();
+                const values = new FormData(event.currentTarget);
+                const ids = values.getAll("judges").map(String);
                 invoke(
                   run({
-                    type: "setMotion",
+                    type: "assignDebate",
                     roundId: round.id,
                     debateId: debate.id,
-                    motion: field(new FormData(event.currentTarget), "motion"),
+                    room: field(values, "room"),
+                    judgeIds: ids,
+                    chairId: field(values, "chair") || ids[0],
+                    motion: field(values, "motion"),
                   }),
                 );
               }}
             >
               <label>
-                Motion
-                <textarea name="motion" defaultValue={debate.motion} rows={3} />
+                Room label
+                <input name="room" defaultValue={debate.room} required />
               </label>
-              <button>Save motion</button>
+              <fieldset className="judge-choices">
+                <legend>Voting judges</legend>
+                {t.judges.map((judge) => (
+                  <label key={judge.id}>
+                    <input
+                      name="judges"
+                      type="checkbox"
+                      value={judge.id}
+                      defaultChecked={debate.judgeIds.includes(judge.id)}
+                      disabled={round.debates.some(
+                        (other) =>
+                          other.id !== debate.id &&
+                          other.judgeIds.includes(judge.id),
+                      )}
+                    />
+                    {judge.name}
+                  </label>
+                ))}
+                {!t.judges.length && (
+                  <p className="hint">Add judges in Teams & judges first.</p>
+                )}
+              </fieldset>
+              <label>
+                Chair
+                <select name="chair" defaultValue={debate.chairId ?? ""}>
+                  <option value="">First selected judge</option>
+                  {t.judges.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Motion
+                <input name="motion" defaultValue={debate.motion} />
+              </label>
+              <button>Save room & judges</button>
             </form>
           </details>
-        </>
-      )}
+        ) : (
+          <>
+            <button
+              className={debate.result ? "" : "primary"}
+              onClick={onBallot}
+            >
+              {debate.result
+                ? "Review / correct result"
+                : debate.draft
+                  ? "Continue ballot"
+                  : "Enter ballot"}
+            </button>
+            <details className="motion-edit">
+              <summary>
+                {debate.motion
+                  ? "View / edit motion"
+                  : "Record selected motion"}
+              </summary>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  invoke(
+                    run({
+                      type: "setMotion",
+                      roundId: round.id,
+                      debateId: debate.id,
+                      motion: field(
+                        new FormData(event.currentTarget),
+                        "motion",
+                      ),
+                    }),
+                  );
+                }}
+              >
+                <label>
+                  Motion
+                  <textarea
+                    name="motion"
+                    defaultValue={debate.motion}
+                    rows={3}
+                  />
+                </label>
+                <button>Save motion</button>
+              </form>
+            </details>
+          </>
+        )}
+      </div>
     </article>
   );
 }
@@ -667,6 +697,16 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
             </label>
             <div className="round-state">
               <button onClick={() => window.print()}>Print draw</button>
+              {round.status !== "draft" && (
+                <a
+                  className="button"
+                  href={`/t/${t.slug}?round=${encodeURIComponent(round.id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Preview draw
+                </a>
+              )}
               <span className={`badge ${round.status}`}>
                 {round.status === "draft"
                   ? "Private draft"
@@ -685,9 +725,11 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
                 </button>
               )}
               {round.status === "released" &&
-                round.debates.every((d) => !d.draft && !d.result) && (
+                round.debates.every(
+                  (d) => !d.draft && !d.result && !d.judgeFeedback?.length,
+                ) && (
                   <button
-                    title="Return this draw to a private draft. Available until a ballot is entered."
+                    title="Return this draw to a private draft before entering ballots or judge feedback."
                     onClick={() =>
                       invoke(run({ type: "unreleaseRound", roundId: round.id }))
                     }
@@ -820,7 +862,17 @@ function Rounds({ data, run }: { data: WorkspaceData; run: Run }) {
               </ul>
             </details>
           )}
-          <div className="draw-grid">
+          <div
+            className={`draw-table organizer-draw-table ${t.format === "BP" ? "bp-draw" : "ap-draw"}`}
+            aria-label={`${stageName(round)} matchups`}
+          >
+            <div className="draw-table-head">
+              <span>Room</span>
+              {positions(t.format).map((position) => (
+                <span key={position}>{position}</span>
+              ))}
+              <span>Judges</span>
+            </div>
             {round.debates.map((d) => (
               <DebatePanel
                 key={d.id}
@@ -1203,6 +1255,8 @@ export default function Workspace() {
       (r) => r.stage === "preliminary" && r.status === "completed",
     ).length;
   const goto = (value: string) => setSearch({ tab: value });
+  if (tab === "feedback" && search.get("print") === "1")
+    return <JudgeFeedback tournament={t} run={run} print />;
   return (
     <main className="page workspace">
       <Link className="back-link" to="/">
@@ -1258,6 +1312,8 @@ export default function Workspace() {
           ["overview", "Overview"],
           ["teams", "Teams & judges"],
           ["rounds", "Rounds & matchups"],
+          ["feedback", "Judge feedback"],
+          ["judge-standings", "Judge standings"],
           ["standings", "Standings & break"],
         ].map(([value, label]) => (
           <button
@@ -1282,6 +1338,10 @@ export default function Workspace() {
           <TeamSetup t={t} run={run} />
         ) : tab === "rounds" ? (
           <Rounds data={data} run={run} />
+        ) : tab === "feedback" ? (
+          <JudgeFeedback tournament={t} run={run} />
+        ) : tab === "judge-standings" ? (
+          <JudgeStandings tournament={t} run={run} />
         ) : tab === "standings" ? (
           <>
             <div className="export-bar">
@@ -1316,79 +1376,7 @@ export default function Workspace() {
               format={t.format}
               breakSize={breakSize(t)}
             />
-            <section className="table-section">
-              <div className="section-title">
-                <h2>Round results</h2>
-                <p className="hint">
-                  Current confirmed preliminary results behind the totals.
-                </p>
-              </div>
-              {t.rounds
-                .filter((round) => round.stage === "preliminary")
-                .map((round) => (
-                  <details key={round.id} className="round-results">
-                    <summary>
-                      {stageName(round)} — {round.status}
-                    </summary>
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Team</th>
-                            <th>Room</th>
-                            <th>Position</th>
-                            <th>
-                              {t.format === "BP" ? "Placement" : "Decision"}
-                            </th>
-                            <th>{t.format === "BP" ? "Points" : "Wins"}</th>
-                            <th>Speaker total</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {data.roundResults
-                            .filter((row) => row.roundId === round.id)
-                            .map((row) => {
-                              const debate = round.debates.find(
-                                (debate) => debate.id === row.debateId,
-                              )!;
-                              return (
-                                <tr key={row.teamId}>
-                                  <th scope="row">
-                                    {
-                                      t.teams.find(
-                                        (team) => team.id === row.teamId,
-                                      )?.name
-                                    }
-                                  </th>
-                                  <td>{debate.room}</td>
-                                  <td>
-                                    {
-                                      positions(t.format)[
-                                        debate.teamIds.indexOf(row.teamId)
-                                      ]
-                                    }
-                                  </td>
-                                  <td>
-                                    {t.format === "BP"
-                                      ? row.place
-                                      : row.place === 1
-                                        ? "Win"
-                                        : "Loss"}
-                                  </td>
-                                  <td>{row.points}</td>
-                                  <td>{numberText(row.speakerTotal)}</td>
-                                </tr>
-                              );
-                            })}
-                        </tbody>
-                      </table>
-                    </div>
-                    {!data.roundResults.some(
-                      (row) => row.roundId === round.id,
-                    ) && <p className="hint">No confirmed results yet.</p>}
-                  </details>
-                ))}
-            </section>
+            <RoundResults data={data} run={run} />
             <BreakPanel data={data} run={run} />
           </>
         ) : (

@@ -132,6 +132,10 @@ export function setupCommand(t: Tournament, command: Command) {
     }
     case "removeJudge": {
       requireRule(
+        !t.judgeBreak?.judgeIds.includes(String(command.judgeId)),
+        "This judge is in the confirmed adjudicator break.",
+      );
+      requireRule(
         !t.rounds.some((round) =>
           round.debates.some((debate) =>
             debate.judgeIds.includes(String(command.judgeId)),

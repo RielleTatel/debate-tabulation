@@ -206,7 +206,7 @@ for (const format of ["BP", "AP"] as const) {
       .getAttribute("href");
     const viewerContext = await browser.newContext();
     const viewer = await viewerContext.newPage();
-    await viewer.goto(`http://127.0.0.1:5173${sharedHref}`);
+    await viewer.goto(new URL(sharedHref!, page.url()).href);
     await expect(
       viewer.getByRole("heading", { name: "The draw is not released yet" }),
     ).toBeVisible();
@@ -345,12 +345,33 @@ for (const format of ["BP", "AP"] as const) {
       return winner;
     }
     await prepareRound(2);
+    const previewLink = page.getByRole("link", { name: "Preview draw" });
+    const previewHref = await previewLink.getAttribute("href");
+    const preview = await viewerContext.newPage();
+    await preview.goto(new URL(previewHref!, page.url()).href);
+    await expect(
+      preview.getByText("Draw released", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      preview.getByRole("rowheader", { name: "Room 1" }),
+    ).toBeVisible();
+    await expect(
+      preview.getByText("Browser Judge 1", { exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Unrelease draw", exact: true })
       .click();
     await expect(
       page.getByText("Private draft", { exact: true }),
     ).toBeVisible();
+    await expect(previewLink).toHaveCount(0);
+    await preview.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(
+      preview.getByRole("heading", { name: "This draw is unavailable" }),
+    ).toBeVisible();
+    await expect(
+      preview.getByRole("rowheader", { name: "Room 1" }),
+    ).toHaveCount(0);
     await expect(
       page.getByText("Judges: Browser Judge 1", { exact: true }),
     ).toBeVisible();
@@ -359,6 +380,11 @@ for (const format of ["BP", "AP"] as const) {
       .click();
     await expect(
       page.getByRole("button", { name: "Complete round", exact: true }),
+    ).toBeVisible();
+    await expect(previewLink).toHaveAttribute("href", previewHref!);
+    await preview.getByRole("button", { name: "Refresh", exact: true }).click();
+    await expect(
+      preview.getByRole("rowheader", { name: "Room 1" }),
     ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath("organizer-draw.png"),
@@ -372,6 +398,70 @@ for (const format of ["BP", "AP"] as const) {
       viewer.getByRole("heading", { name: "Speaker standings" }),
     ).toHaveCount(0);
     await scoreRound(true);
+    if (format === "AP") {
+      await page
+        .getByRole("button", { name: "Judge feedback", exact: true })
+        .click();
+      await page
+        .getByText("Room 1", { exact: false })
+        .filter({ hasText: "0 of 2 entered" })
+        .click();
+      const feedback = page
+        .getByRole("form", { name: /^Team to oral adjudicator:/ })
+        .first();
+      await feedback.getByRole("spinbutton").fill("8");
+      await feedback.getByRole("textbox").fill("Explained the deciding clash");
+      await feedback.getByRole("button", { name: "Save feedback" }).click();
+      await expect(
+        feedback.getByRole("button", { name: "Update feedback" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("row").filter({ hasText: "Browser Judge 1" }),
+      ).toContainText("8");
+      const sheetTab = page.waitForEvent("popup");
+      await page.getByRole("link", { name: "Print feedback forms" }).click();
+      const sheets = await sheetTab;
+      await expect(sheets.getByRole("article")).toHaveCount(4);
+      await expect(
+        sheets.getByText("Explained the deciding clash"),
+      ).toHaveCount(0);
+      await sheets.emulateMedia({ media: "print" });
+      await expect(
+        sheets.getByRole("button", { name: "Print feedback forms" }),
+      ).toBeHidden();
+      await sheets.close();
+      await page
+        .getByRole("button", { name: "Judge standings", exact: true })
+        .click();
+      const judgeRow = page
+        .getByRole("row")
+        .filter({
+          has: page.getByRole("rowheader", { name: "Browser Judge 1" }),
+        });
+      await judgeRow
+        .getByRole("spinbutton", { name: "Base score for Browser Judge 1" })
+        .fill("6");
+      await judgeRow
+        .getByRole("button", { name: "Save base score for Browser Judge 1" })
+        .click();
+      await expect(
+        judgeRow.getByRole("button", {
+          name: "Save base score for Browser Judge 1",
+        }),
+      ).toBeEnabled();
+      await page.getByLabel("Feedback weight (%)").fill("50");
+      await page.getByRole("button", { name: "Save weight" }).click();
+      await expect(judgeRow.locator(".strong-number")).toHaveText("7");
+      await judgeRow
+        .getByRole("checkbox", { name: "Select Browser Judge 1 for the break" })
+        .check();
+      await page
+        .getByRole("button", { name: "Confirm judge break", exact: true })
+        .click();
+      await expect(
+        judgeRow.getByText("Breaking", { exact: true }),
+      ).toBeVisible();
+    }
     await page
       .getByRole("button", { name: "Standings & break", exact: true })
       .click();
@@ -384,8 +474,47 @@ for (const format of ["BP", "AP"] as const) {
       );
     }
     await page.getByText("Round 1 — completed", { exact: true }).click();
+    const roundResults = page.getByRole("region", {
+      name: "Round 1 results",
+      exact: true,
+    });
     await expect(
-      page.getByRole("columnheader", {
+      roundResults.getByRole("columnheader", {
+        name: format === "BP" ? "OG" : "Government",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(roundResults.getByText("Chair", { exact: true })).toHaveCount(
+      2,
+    );
+    await expect(
+      roundResults.getByText(format === "BP" ? "1st" : "Win", { exact: true }),
+    ).toHaveCount(2);
+    await roundResults.screenshot({
+      path: testInfo.outputPath("round-results-by-debate.png"),
+    });
+    const searchResults = page.getByRole("searchbox", {
+      name: "Search results",
+    });
+    await searchResults.fill("Browser Judge 1");
+    const viewBallot = roundResults.getByRole("button", {
+      name: /^View ballot for/,
+    });
+    await expect(viewBallot).toHaveCount(1);
+    await viewBallot.click();
+    const confirmedBallot = page.getByRole("dialog", {
+      name: "Confirmed ballot",
+    });
+    await expect(confirmedBallot).toBeVisible();
+    await expect(
+      confirmedBallot.getByRole("spinbutton").first(),
+    ).toBeDisabled();
+    await confirmedBallot.getByRole("button", { name: "Close ballot" }).click();
+    await expect(viewBallot).toBeFocused();
+    await searchResults.clear();
+    await page.getByRole("button", { name: "By team", exact: true }).click();
+    await expect(
+      roundResults.getByRole("columnheader", {
         name: format === "BP" ? "Placement" : "Decision",
         exact: true,
       }),
@@ -440,6 +569,18 @@ for (const format of ["BP", "AP"] as const) {
       page.getByRole("combobox", { name: "Round", exact: true }),
     ).toContainText("Round 1 — completed");
     await expect(page.getByRole("article")).toHaveCount(2);
+    await preview.reload();
+    await expect(
+      preview.getByRole("heading", { name: "Round 1", exact: true }),
+    ).toBeVisible();
+    await expect(
+      preview.getByRole("heading", { name: "Grand Final", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      preview.getByRole("navigation", { name: "On this page" }),
+    ).toHaveCount(0);
+    await expect(preview.getByRole("searchbox")).toHaveCount(0);
+    await preview.close();
     await page.emulateMedia({ media: "print" });
     await expect(
       page.getByRole("button", { name: "Print draw", exact: true }),

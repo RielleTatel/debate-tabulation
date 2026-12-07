@@ -12,6 +12,7 @@ import type {
   Workspace,
 } from "../shared/types.js";
 import { breakSize, isFinal } from "../shared/types.js";
+import { judgeStandings } from "../shared/judgeFeedback.js";
 
 const pool = database(
   process.env.TEST_DATABASE_URL ??
@@ -1023,6 +1024,32 @@ describe("confirmed scoring", () => {
       result.standings.speakers.filter((row) => row.score === 80),
     ).toHaveLength(2);
   });
+  test("the speaker tab reports each speaker's average and population standard deviation", async () => {
+    let t = await event("BP", 4, 2);
+    t = (await send(t, { type: "generateRound" })).tournament;
+    t = await confirmAndComplete(await assignAndRelease(t));
+    t = (await send(t, { type: "generateRound" })).tournament;
+    t = await assignAndRelease(t);
+    const ballot = exampleBallot(t, 1, 0);
+    ballot.scores = Object.fromEntries(
+      Object.values(ballot.speakers!)
+        .flat()
+        .map((id, i) => [id, [79, 76, 74, 71, 70, 69, 68, 67][i]]),
+    );
+    const result = await send(t, {
+      type: "confirmBallot",
+      roundId: t.rounds[1].id,
+      debateId: t.rounds[1].debates[0].id,
+      ballot,
+    });
+    const first = t.rounds[0].debates[0].result!.ballot.scores!;
+    expect(result.standings.speakers).toHaveLength(8);
+    for (const row of result.standings.speakers) {
+      const [a, b] = [first[row.speakerId], ballot.scores[row.speakerId]];
+      expect(row).toMatchObject({ score: a + b, average: (a + b) / 2 });
+      expect(row.stdev).toBeCloseTo(Math.abs(a - b) / 2, 10);
+    }
+  });
   test("AP counts only majority judges for both teams and includes each reply once", async () => {
     const t = await released("AP", true);
     const debate = t.rounds[0].debates[0],
@@ -1117,6 +1144,112 @@ describe("confirmed scoring", () => {
       expect(csv.text).toContain(`"${expected}"`);
     }
   });
+});
+
+test("judge feedback follows room assignments and stays private", async () => {
+  let t = await released("AP", true);
+  const round = t.rounds[0];
+  const debate = round.debates[0];
+  const [chair, panellist] = debate.judgeIds;
+  const context = { roundId: round.id, debateId: debate.id };
+  t = (await send(t, { type: "setOralist", ...context, judgeId: panellist }))
+    .tournament;
+  const teamFeedback = {
+    type: "saveJudgeFeedback",
+    ...context,
+    kind: "team-to-oralist",
+    sourceId: debate.teamIds[0],
+    judgeId: panellist,
+    comment: "Clear oral adjudication",
+  };
+  const invalidTarget = await agent
+    .post(`/api/tournaments/${t.id}/commands`)
+    .send({ ...teamFeedback, version: t.version, score: 7, judgeId: chair });
+  expect(invalidTarget.status).toBe(400);
+  const invalidScore = await agent
+    .post(`/api/tournaments/${t.id}/commands`)
+    .send({ ...teamFeedback, version: t.version, score: 11 });
+  expect(invalidScore.status).toBe(400);
+  t = (await send(t, { ...teamFeedback, score: 7 })).tournament;
+  t = (await send(t, { ...teamFeedback, score: 8 })).tournament;
+  t = (
+    await send(t, {
+      type: "saveJudgeFeedback",
+      ...context,
+      kind: "panellist-to-chair",
+      sourceId: panellist,
+      judgeId: chair,
+      score: 9,
+    })
+  ).tournament;
+  t = (
+    await send(t, {
+      type: "saveJudgeFeedback",
+      ...context,
+      kind: "chair-to-panellist",
+      sourceId: chair,
+      judgeId: panellist,
+      score: 6,
+    })
+  ).tournament;
+  const locked = await agent
+    .post(`/api/tournaments/${t.id}/commands`)
+    .send({ type: "unreleaseRound", roundId: round.id, version: t.version });
+  expect(locked.status).toBe(400);
+  const saved = await agent.get(`/api/tournaments/${t.id}`);
+  expect(
+    saved.body.tournament.rounds[0].debates[0].judgeFeedback.map(
+      (entry: { score: number }) => entry.score,
+    ),
+  ).toEqual([8, 9, 6]);
+  const audience = await request(app).get(`/api/public/${t.slug}`);
+  expect(audience.body.rounds[0].debates[0]).not.toHaveProperty(
+    "judgeFeedback",
+  );
+  expect(audience.body.rounds[0].debates[0]).not.toHaveProperty("oralistId");
+  t = (
+    await send(t, { type: "setJudgeBaseScore", judgeId: panellist, score: 8.5 })
+  ).tournament;
+  const unrated = debate.judgeIds[2];
+  t = (
+    await send(t, { type: "setJudgeBaseScore", judgeId: unrated, score: 6.3 })
+  ).tournament;
+  t = (
+    await send(t, {
+      type: "setJudgeFeedbackWeight",
+      roundId: round.id,
+      weight: 60,
+    })
+  ).tournament;
+  const standings = judgeStandings(t, t.rounds[0]);
+  expect(
+    standings
+      .slice(0, 3)
+      .map(({ judge, rank, overall }) => [judge.id, rank, overall]),
+  ).toEqual([
+    [chair, 1, 9],
+    [panellist, 2, 7.6],
+    [unrated, 3, 6.3],
+  ]);
+  const premature = await agent.post(`/api/tournaments/${t.id}/commands`).send({
+    type: "confirmJudgeBreak",
+    version: t.version,
+    roundId: round.id,
+    judgeIds: [panellist],
+  });
+  expect(premature.status).toBe(400);
+  t = await confirmAndComplete(t);
+  t = (
+    await send(t, {
+      type: "confirmJudgeBreak",
+      roundId: round.id,
+      judgeIds: [panellist],
+    })
+  ).tournament;
+  expect(t.judgeBreak).toEqual({ roundId: round.id, judgeIds: [panellist] });
+  expect(
+    (await request(app).get(`/api/public/${t.slug}`)).body,
+  ).not.toHaveProperty("judgeBreak");
 });
 
 describe("shared public page", () => {

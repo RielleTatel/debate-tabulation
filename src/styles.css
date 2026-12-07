@@ -928,6 +928,219 @@ tbody tr:hover {
   padding: 12px 0;
   font-weight: 650;
 }
+.round-results-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 12px;
+}
+.round-results-controls > label {
+  flex: 0 1 320px;
+  margin: 0;
+}
+.result-view-options {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--mist);
+}
+.result-view-options button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-color: transparent;
+  background: transparent;
+}
+.result-view-options button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--surface);
+}
+.result-table-scroll:focus-visible {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+.result-table-scroll thead th {
+  font-size: 0.88rem;
+}
+.debate-results-table {
+  white-space: normal;
+  min-width: max-content;
+}
+.debate-results-table tbody th {
+  min-width: 100px;
+}
+.debate-results-table th,
+.debate-results-table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.debate-results-table td > strong,
+.result-judges > div {
+  display: block;
+  max-width: 22ch;
+}
+.debate-results-table td > strong {
+  font-weight: 600;
+}
+.debate-results-table thead th {
+  background: var(--mist);
+}
+.debate-outcome {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.result-badge {
+  display: inline-block;
+  padding-inline: 0.55em;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.result-badge:is([data-outcome="1"], [data-outcome="Win"]) {
+  color: var(--gov);
+  background: var(--gov-tint);
+}
+.result-badge[data-outcome="2"] {
+  color: #234e79;
+  background: #e3edf8;
+}
+.result-badge[data-outcome="3"] {
+  color: #70470b;
+  background: #faecd1;
+}
+.result-badge:is([data-outcome="4"], [data-outcome="Loss"]) {
+  color: var(--opp);
+  background: var(--opp-tint);
+}
+.result-chair {
+  margin-inline-start: 0.45em;
+  color: var(--muted);
+}
+.result-ballot .text-button {
+  min-height: 24px;
+  padding-block: 0;
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ---------- Judge feedback ---------- */
+.feedback-round,
+.feedback-oralist {
+  max-width: 320px;
+}
+.feedback-scale {
+  margin: 18px 0;
+}
+.feedback-scale ul,
+.feedback-print-scale {
+  columns: 2 15ch;
+  max-width: 580px;
+  padding-left: 0;
+  list-style: none;
+}
+.feedback-scale li,
+.feedback-print-scale li {
+  break-inside: avoid;
+}
+.feedback-room {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.feedback-room > summary {
+  font-weight: 650;
+}
+.feedback-room > summary .hint {
+  margin-inline-start: 8px;
+  font-weight: 400;
+}
+.feedback-oralist {
+  margin-top: 16px;
+}
+.feedback-entry {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  align-items: end;
+  gap: 12px 18px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.feedback-entry > :first-child {
+  grid-column: 1 / -1;
+}
+.feedback-entry h3,
+.feedback-entry p,
+.feedback-entry label {
+  margin: 0;
+}
+.feedback-entry button {
+  justify-self: start;
+}
+.feedback-ratings {
+  margin-top: 28px;
+}
+.judge-standings-controls,
+.judge-standings-controls form,
+.judge-base-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.judge-standings-controls {
+  margin: 16px 0;
+}
+.judge-standings-controls label {
+  margin: 0;
+}
+.judge-base-form {
+  flex-wrap: nowrap;
+}
+.judge-base-form input {
+  width: 5.5rem;
+}
+.judge-break-actions {
+  margin-top: 24px;
+}
+.feedback-sheet {
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  break-inside: avoid;
+}
+.feedback-sheet h2,
+.feedback-sheet p {
+  margin-bottom: 6px;
+}
+.feedback-sheet dl {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.feedback-sheet dd {
+  margin: 0;
+  font-weight: 650;
+}
+.feedback-print-scale {
+  margin: 6px 0;
+  font-size: 0.8em;
+}
+.feedback-writing-lines {
+  height: 32px;
+  border-block: 1px solid var(--line-strong);
+  margin: 4px 0 8px;
+}
 
 /* ---------- Rounds ---------- */
 .round-controls {
@@ -1189,6 +1402,254 @@ tbody tr:hover {
 .matchup li.is-match {
   outline: 2px solid var(--brass);
   outline-offset: -2px;
+}
+
+/* ---------- Room-per-row draws ---------- */
+.organizer-draw-table {
+  display: grid;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.draw-table-head,
+.draw-row {
+  min-width: 1040px;
+}
+.organizer-draw-table.bp-draw .draw-table-head,
+.organizer-draw-table.bp-draw .draw-row {
+  grid-template-columns:
+    minmax(84px, 0.7fr) repeat(4, minmax(145px, 1fr))
+    minmax(175px, 1.05fr);
+}
+.organizer-draw-table.ap-draw .draw-table-head,
+.organizer-draw-table.ap-draw .draw-row {
+  grid-template-columns:
+    minmax(84px, 0.7fr) repeat(2, minmax(190px, 1fr))
+    minmax(175px, 1.05fr);
+  min-width: 760px;
+}
+.draw-table-head {
+  display: grid;
+  gap: 0;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.draw-table-head span {
+  padding: 0 16px 7px;
+}
+.draw-table-head span:not(:first-child) {
+  border-left: 1px solid var(--line);
+}
+.draw-row {
+  display: grid;
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.draw-row > * {
+  min-width: 0;
+}
+.draw-room-cell,
+.draw-team-cell,
+.draw-judges-cell {
+  padding: 16px;
+  min-height: 116px;
+  border-right: 1px solid var(--line);
+  vertical-align: top;
+}
+.draw-room-cell h3 {
+  margin: 0 0 9px;
+  font: 400 1.2rem/1.2 var(--serif);
+  overflow-wrap: anywhere;
+}
+.organizer-draw-table .draw-team-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.draw-team-cell.government {
+  background: var(--gov-tint);
+  border-top: 3px solid var(--gov);
+}
+.draw-team-cell.opposition {
+  background: var(--opp-tint);
+  border-top: 3px solid var(--opp);
+}
+.draw-team-cell.opposition .position {
+  color: var(--opp);
+  border-color: #dcb9be;
+}
+.draw-team {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.draw-team-copy {
+  min-width: 0;
+  flex: 1;
+}
+.draw-team-name.matchup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+}
+.draw-team-name.matchup strong {
+  min-width: 0;
+  font-size: 0.94rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.team-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  background: #ffffffb8;
+  font-size: 1.18rem;
+  line-height: 1;
+}
+.draw-team-cell .badge.swing {
+  margin: 7px 0 0;
+}
+.draw-judges-cell {
+  border-right: 0;
+  background: #fbfcfa;
+}
+.organizer-draw-table .draw-judges-cell {
+  position: relative;
+}
+.organizer-draw-table .draw-cell-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.draw-cell-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.draw-judges {
+  margin: 0;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.draw-row-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: start;
+  gap: 14px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+.draw-row-actions .assignment,
+.draw-row-actions .motion-edit {
+  flex: 1;
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.draw-row-actions .assignment[open],
+.draw-row-actions .motion-edit[open] {
+  min-width: 0;
+}
+.draw-row-actions .assignment form {
+  margin-top: 8px;
+}
+
+.public-draw-table-scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.public-draw-table {
+  min-width: 900px;
+  table-layout: fixed;
+  white-space: normal;
+}
+.public-draw-table thead th {
+  padding: 11px 14px;
+  background: var(--ink);
+  color: #eef4ef;
+  border-color: var(--ink);
+  font-size: 0.75rem;
+}
+.public-draw-table thead th:first-child {
+  width: 92px;
+}
+.public-draw-table thead th:last-child {
+  width: 190px;
+}
+.public-draw-table tbody tr:hover {
+  background: transparent;
+}
+.public-draw-table .draw-room-cell {
+  width: 92px;
+  min-width: 92px;
+  color: var(--ink);
+  font: 400 1.1rem/1.2 var(--serif);
+  white-space: normal;
+}
+.public-draw-table .draw-team-cell {
+  min-width: 170px;
+  border-right: 1px solid var(--line);
+}
+.public-draw-table .draw-team-cell:last-of-type {
+  border-right: 1px solid var(--line);
+}
+.public-draw-table .draw-team-cell.is-match {
+  outline: 2px solid var(--brass);
+  outline-offset: -3px;
+}
+.public-draw-table .draw-team-name strong {
+  display: block;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.public-draw-table .draw-team-cell .position {
+  margin-top: 2px;
+}
+.public-draw-table .draw-team-cell.missing {
+  color: var(--muted);
+  text-align: center;
+}
+.public-draw-table .draw-judges-cell {
+  min-width: 190px;
+}
+.draw-result-detail,
+.draw-motion {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.draw-motion {
+  font: italic 400 0.84rem/1.45 var(--serif);
+  color: #3e4f47;
 }
 
 /* ---------- Standings & break ---------- */
@@ -1658,6 +2119,26 @@ tbody tr:hover {
   .champion {
     padding: 22px 20px;
   }
+  .organizer-draw-table {
+    margin-inline: -2px;
+  }
+  .draw-table-head {
+    padding-inline: 10px;
+  }
+  .draw-table-head span {
+    padding-inline: 10px;
+  }
+  .draw-row {
+    border-radius: 4px;
+  }
+  .draw-room-cell,
+  .draw-team-cell,
+  .draw-judges-cell {
+    padding: 13px 10px;
+  }
+  .draw-row-actions {
+    padding-inline: 10px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -1699,6 +2180,9 @@ tbody tr:hover {
   .history,
   .draw-notes,
   .round-controls,
+  .feedback-print-controls,
+  .round-results-controls,
+  .result-ballot,
   .modal-backdrop,
   .footer,
   .break-key,
@@ -1723,11 +2207,27 @@ tbody tr:hover {
     overflow: visible;
     border-color: #999;
   }
+  .public-draw-table-scroll {
+    overflow: visible;
+    border-color: #999;
+  }
+  .public-draw-table {
+    min-width: 0;
+  }
+  .public-draw-table thead th {
+    background: #eeeeee;
+    color: #000;
+    border-color: #999;
+  }
   table {
     white-space: normal;
   }
+  .debate-results-table {
+    min-width: 0;
+  }
   th,
-  td {
+  td,
+  .result-table-scroll thead th {
     padding: 7px 8px;
     font-size: 9pt;
   }
@@ -1744,6 +2244,28 @@ tbody tr:hover {
   .debate {
     margin-bottom: 16px;
     border-color: #999;
+  }
+  .organizer-draw-table {
+    display: block;
+    overflow: visible;
+  }
+  .draw-table-head {
+    display: none;
+  }
+  .draw-row {
+    min-width: 0 !important;
+    margin-bottom: 16px;
+    border-color: #999;
+    break-inside: avoid;
+  }
+  .organizer-draw-table.bp-draw .draw-row {
+    grid-template-columns: 75px repeat(4, minmax(0, 1fr)) 140px;
+  }
+  .organizer-draw-table.ap-draw .draw-row {
+    grid-template-columns: 75px repeat(2, minmax(0, 1fr)) 140px;
+  }
+  .draw-row-actions {
+    display: none;
   }
   .matchup li,
   .matchup li:nth-child(even) {

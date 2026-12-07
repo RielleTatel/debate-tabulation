@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
-import type { PublicPage } from "../shared/types";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { positions, type PublicPage } from "../shared/types";
 import { api, message, stageName } from "./api";
 import Tables from "./Tables";
 export default function PublicView() {
   const { slug } = useParams();
+  const [search] = useSearchParams();
+  const roundId = search.get("round");
   const [data, setData] = useState<PublicPage>(),
     [error, setError] = useState(""),
     [updated, setUpdated] = useState<Date>(),
@@ -37,11 +39,15 @@ export default function PublicView() {
         Opening the tournament…
       </p>
     );
-  const latest = data.rounds.at(-1);
-  const needle = query.trim().toLowerCase();
+  const allRounds = roundId === null;
+  const rounds = allRounds
+    ? data.rounds
+    : data.rounds.filter((round) => round.id === roundId);
+  const latest = rounds.at(-1);
+  const needle = allRounds ? query.trim().toLowerCase() : "";
   const matches = (text: string) =>
     !!needle && text.toLowerCase().includes(needle);
-  const shown = [...data.rounds].reverse().map((round) => ({
+  const shown = [...rounds].reverse().map((round) => ({
     ...round,
     debates: needle
       ? round.debates.filter(
@@ -73,15 +79,17 @@ export default function PublicView() {
               {data.format === "BP" ? "British" : "Asian"} Parliamentary
             </p>
             <h1>{data.name}</h1>
-            <p className="muted">
-              {data.status === "completed"
-                ? "Competition completed"
-                : latest
-                  ? stageName(latest)
-                  : "Waiting for the first draw"}
-            </p>
+            {allRounds && (
+              <p className="muted">
+                {data.status === "completed"
+                  ? "Competition completed"
+                  : latest
+                    ? stageName(latest)
+                    : "Waiting for the first draw"}
+              </p>
+            )}
           </div>
-          {updated && (
+          {allRounds && updated && (
             <p className="hint">
               Updated{" "}
               {updated.toLocaleTimeString(undefined, {
@@ -91,14 +99,20 @@ export default function PublicView() {
             </p>
           )}
         </div>
-        {data.champion && (
+        {allRounds && data.champion && (
           <section className="champion">
             <p>Champions</p>
             <h2>{data.champion}</h2>
             <span>Congratulations to all teams who took the floor.</span>
           </section>
         )}
-        {!latest ? (
+        {!latest && !allRounds ? (
+          <section className="empty">
+            <h2>This draw is unavailable</h2>
+            <p>The organizer may need to release it again.</p>
+            <Link to={`/t/${data.slug}`}>All rounds & standings</Link>
+          </section>
+        ) : !latest ? (
           <section className="empty">
             <h2>The draw is not released yet</h2>
             <p>
@@ -108,29 +122,36 @@ export default function PublicView() {
           </section>
         ) : (
           <>
-            <nav className="jump-links" aria-label="On this page">
-              <a href="#draw">Draw & results</a>
-              <a href="#standings">Standings</a>
-              <button className="text-button" onClick={() => window.print()}>
-                Print this page
-              </button>
-            </nav>
-            <div className="find">
-              <label>
-                Find your room
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Team, judge or room"
-                />
-              </label>
-              {needle && !shown.some((round) => round.debates.length) && (
-                <p className="hint" role="status">
-                  No team, judge or room matches “{query.trim()}”.
-                </p>
-              )}
-            </div>
+            {allRounds && (
+              <>
+                <nav className="jump-links" aria-label="On this page">
+                  <a href="#draw">Draw & results</a>
+                  <a href="#standings">Standings</a>
+                  <button
+                    className="text-button"
+                    onClick={() => window.print()}
+                  >
+                    Print this page
+                  </button>
+                </nav>
+                <div className="find">
+                  <label>
+                    Find your room
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Team, judge or room"
+                    />
+                  </label>
+                  {needle && !shown.some((round) => round.debates.length) && (
+                    <p className="hint" role="status">
+                      No team, judge or room matches “{query.trim()}”.
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
             <div id="draw">
               {shown
                 .filter((round) => round.debates.length)
@@ -144,90 +165,153 @@ export default function PublicView() {
                           : "Draw released"}
                       </span>
                     </div>
-                    <div className="public-draw-grid">
-                      {round.debates.map((debate) => (
-                        <article
-                          className="debate public-debate"
-                          key={debate.id}
-                        >
-                          <div className="debate-title">
-                            <h3>{debate.room}</h3>
-                          </div>
-                          <ul className="matchup">
-                            {debate.teams.map((team) => (
-                              <li
-                                key={team.id}
-                                className={
-                                  matches(team.name) ? "is-match" : undefined
-                                }
-                              >
-                                <span className="position">
-                                  {team.position}
-                                </span>
-                                <strong>{team.name}</strong>
-                                {team.swing && (
-                                  <span className="badge swing">Swing</span>
-                                )}
-                                {debate.result &&
-                                  (debate.result.ranks ? (
-                                    <span className="placing">
-                                      {debate.result.ranks.indexOf(team.id) + 1}
-                                      {
-                                        ["st", "nd", "rd", "th"][
-                                          debate.result.ranks.indexOf(team.id)
-                                        ]
-                                      }
-                                    </span>
-                                  ) : debate.result.advancing?.includes(
-                                      team.id,
-                                    ) ? (
-                                    <span className="winner-label">
-                                      Advances
-                                    </span>
-                                  ) : debate.result.winnerId === team.id ? (
-                                    <span className="winner-label">
-                                      {round.final ? "Champion" : "Winner"}
-                                    </span>
-                                  ) : null)}
-                              </li>
+                    <div className="public-draw-table-scroll">
+                      <table className="public-draw-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Room</th>
+                            {positions(data.format).map((position) => (
+                              <th scope="col" key={position}>
+                                {position}
+                              </th>
                             ))}
-                          </ul>
-                          <p className="hint">
-                            Judges: {debate.judges.join(", ")}
-                          </p>
-                          {debate.result?.votes && (
-                            <p className="hint">
-                              Votes:{" "}
-                              {debate.result.votes
-                                .map(
-                                  (v) =>
-                                    `${debate.teams.find((team) => team.id === v.teamId)?.name} ${v.count}`,
-                                )
-                                .join(" / ")}
-                            </p>
-                          )}
-                          {debate.motion && (
-                            <p className="motion">{debate.motion}</p>
-                          )}
-                        </article>
-                      ))}
+                            <th scope="col">Judges</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {round.debates.map((debate) => {
+                            const teams = positions(data.format).map(
+                              (position) =>
+                                debate.teams.find(
+                                  (team) => team.position === position,
+                                ),
+                            );
+                            return (
+                              <tr key={debate.id}>
+                                <th scope="row" className="draw-room-cell">
+                                  {debate.room}
+                                </th>
+                                {teams.map((team, index) => {
+                                  if (!team)
+                                    return (
+                                      <td
+                                        className="draw-team-cell missing"
+                                        key={positions(data.format)[index]}
+                                      >
+                                        —
+                                      </td>
+                                    );
+                                  const place =
+                                      debate.result?.ranks?.indexOf(team.id) ??
+                                      -1,
+                                    side =
+                                      index % 2 === 0
+                                        ? "government"
+                                        : "opposition";
+                                  return (
+                                    <td
+                                      className={`draw-team-cell ${side}${matches(team.name) ? " is-match" : ""}`}
+                                      key={team.id}
+                                    >
+                                      <div className="draw-team">
+                                        <span
+                                          className="position"
+                                          aria-label={team.position}
+                                        >
+                                          {team.position}
+                                        </span>
+                                        <div className="draw-team-copy">
+                                          <div className="draw-team-name matchup">
+                                            <span
+                                              className="team-mark"
+                                              aria-hidden="true"
+                                              title={`${team.name} team marker`}
+                                            >
+                                              {team.emoji}
+                                            </span>
+                                            <strong>{team.name}</strong>
+                                          </div>
+                                          {team.swing && (
+                                            <span className="badge swing">
+                                              Swing
+                                            </span>
+                                          )}
+                                          {debate.result &&
+                                            (place >= 0 ? (
+                                              <span className="placing">
+                                                {place + 1}
+                                                {["st", "nd", "rd", "th"][
+                                                  place
+                                                ] ?? "th"}
+                                              </span>
+                                            ) : debate.result.advancing?.includes(
+                                                team.id,
+                                              ) ? (
+                                              <span className="winner-label">
+                                                Advances
+                                              </span>
+                                            ) : debate.result.winnerId ===
+                                              team.id ? (
+                                              <span className="winner-label">
+                                                {round.final
+                                                  ? "Champion"
+                                                  : "Winner"}
+                                              </span>
+                                            ) : null)}
+                                        </div>
+                                      </div>
+                                    </td>
+                                  );
+                                })}
+                                <td className="draw-judges-cell">
+                                  <p className="draw-judges">
+                                    {debate.judges.length
+                                      ? debate.judges.join(", ")
+                                      : "No judges assigned"}
+                                  </p>
+                                  {debate.result?.votes && (
+                                    <p className="draw-result-detail">
+                                      Votes:{" "}
+                                      {debate.result.votes
+                                        .map(
+                                          (v) =>
+                                            `${debate.teams.find((team) => team.id === v.teamId)?.name} ${v.count}`,
+                                        )
+                                        .join(" / ")}
+                                    </p>
+                                  )}
+                                  {debate.motion && (
+                                    <p className="draw-motion">
+                                      {debate.motion}
+                                    </p>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   </section>
                 ))}
             </div>
-            <div id="standings">
-              <Tables
-                data={data.standings}
-                format={data.format}
-                breakSize={data.breakSize}
-                individual={data.status === "completed"}
-              />
-            </div>
-            {data.status !== "completed" && (
-              <p className="hint">
-                Individual standings are released when the tournament is
-                completed.
-              </p>
+            {allRounds && (
+              <>
+                <div id="standings">
+                  <Tables
+                    data={data.standings}
+                    format={data.format}
+                    breakSize={data.breakSize}
+                    individual={data.status === "completed"}
+                  />
+                </div>
+                {data.status !== "completed" && (
+                  <p className="hint">
+                    Individual standings are released when the tournament is
+                    completed.
+                  </p>
+                )}
+              </>
             )}
           </>
         )}

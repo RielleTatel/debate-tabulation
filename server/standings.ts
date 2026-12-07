@@ -34,6 +34,7 @@ export function standings(t: Tournament, published = false): Standings {
       rank: 1,
       total: new Fraction(),
       speeches: 0,
+      marks: [] as Fraction[],
     })),
   );
   const byPerson = new Map(people.map((row) => [row.speakerId, row])),
@@ -68,6 +69,7 @@ export function standings(t: Tournament, published = false): Standings {
             const p = byPerson.get(speech.id)!;
             p.total = p.total.add(speech.score);
             p.speeches++;
+            p.marks.push(speech.score);
           }
           if (result.reply) {
             const base = byPerson.get(result.reply.id)!,
@@ -75,9 +77,11 @@ export function standings(t: Tournament, published = false): Standings {
                 ...base,
                 total: new Fraction(),
                 speeches: 0,
+                marks: [],
               };
             p.total = p.total.add(result.reply.score);
             p.speeches++;
+            p.marks.push(result.reply.score);
             replies.set(base.speakerId, p);
           }
         }
@@ -115,6 +119,11 @@ export function standings(t: Tournament, published = false): Standings {
         (a, b) => value(b).compare(value(a)) || a.name.localeCompare(b.name),
       );
     return result.map((row, i) => {
+      // Population standard deviation, as in Tabbycat's speaker metrics.
+      const mean = row.total.divide(row.speeches).value(),
+        variance =
+          row.marks.reduce((sum, m) => sum + (m.value() - mean) ** 2, 0) /
+          row.speeches;
       row.rank =
         i && value(result[i - 1]).compare(value(row)) === 0
           ? result[i - 1].rank
@@ -125,6 +134,8 @@ export function standings(t: Tournament, published = false): Standings {
         team: row.team,
         rank: row.rank,
         score: value(row).value(),
+        average: mean,
+        stdev: Math.sqrt(variance),
         speeches: row.speeches,
       };
     });

@@ -124,6 +124,8 @@ export default function Tables({
                     <th>Speaker</th>
                     <th>Team</th>
                     <th>{kind === "speakers" ? "Total" : "Average"}</th>
+                    {kind === "speakers" && <th>Average</th>}
+                    <th>Std dev</th>
                     <th>Speeches</th>
                   </tr>
                 </thead>
@@ -134,6 +136,10 @@ export default function Tables({
                       <th scope="row">{row.name}</th>
                       <td>{row.team}</td>
                       <td className="strong-number">{numberText(row.score)}</td>
+                      {kind === "speakers" && (
+                        <td>{numberText(row.average)}</td>
+                      )}
+                      <td>{numberText(row.stdev)}</td>
                       <td>{row.speeches}</td>
                     </tr>
                   ))}

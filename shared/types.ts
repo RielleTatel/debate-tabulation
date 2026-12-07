@@ -15,6 +15,7 @@ export interface Team {
 export interface Judge {
   id: Id;
   name: string;
+  baseScore?: number;
 }
 export interface Vote {
   judgeId: Id;
@@ -42,12 +43,27 @@ export interface Revision {
   reason: string;
   correctedAt: string;
 }
+export type JudgeFeedbackKind =
+  | "panellist-to-chair"
+  | "chair-to-panellist"
+  | "team-to-oralist";
+export interface JudgeFeedbackAssignment {
+  kind: JudgeFeedbackKind;
+  sourceId: Id;
+  judgeId: Id;
+}
+export interface JudgeFeedback extends JudgeFeedbackAssignment {
+  score: number;
+  comment: string;
+}
 export interface Debate {
   id: Id;
   room: string;
   teamIds: Id[];
   judgeIds: Id[];
   chairId?: Id;
+  oralistId?: Id;
+  judgeFeedback?: JudgeFeedback[];
   bracket: number;
   motion: string;
   draft?: Ballot;
@@ -68,6 +84,7 @@ export interface Round {
   pullups: Id[];
   manualChanges: string[];
   reviewRequired: boolean;
+  judgeFeedbackWeight?: number;
 }
 export interface Tournament {
   id: Id;
@@ -84,6 +101,7 @@ export interface Tournament {
   judges: Judge[];
   rounds: Round[];
   break?: { seeds: Id[]; reason: string; reviewRequired: boolean };
+  judgeBreak?: { roundId: Id; judgeIds: Id[] };
   winnerId?: Id;
   createdAt: string;
 }
@@ -110,6 +128,8 @@ export interface SpeakerStanding {
   team: string;
   rank: number;
   score: number;
+  average: number;
+  stdev: number;
   speeches: number;
 }
 export interface Standings {
@@ -152,7 +172,13 @@ export interface PublicPage {
     debates: {
       id: Id;
       room: string;
-      teams: { id: Id; name: string; position: string; swing: boolean }[];
+      teams: {
+        id: Id;
+        name: string;
+        position: string;
+        swing: boolean;
+        emoji: string;
+      }[];
       judges: string[];
       motion?: string;
       result?: {
@@ -175,6 +201,82 @@ export const speechKeys = (ids: Id[]): string[] =>
   ids.map((id, i) => (ids.indexOf(id) === i ? id : `${id}:iron`));
 export const positions = (format: Format): string[] =>
   format === "BP" ? ["OG", "OO", "CG", "CO"] : ["Government", "Opposition"];
+const teamEmojiPalette = [
+  "🦊",
+  "🐙",
+  "🐝",
+  "🐢",
+  "🦉",
+  "🐳",
+  "🦄",
+  "🐼",
+  "🦁",
+  "🐸",
+  "🐧",
+  "🐨",
+  "🦋",
+  "🐬",
+  "🦀",
+  "🐯",
+  "🐰",
+  "🦒",
+  "🐘",
+  "🦩",
+  "🦔",
+  "🐺",
+  "🦓",
+  "🐊",
+  "🦦",
+  "🦥",
+  "🦘",
+  "🐒",
+  "🦚",
+  "🦜",
+  "🦤",
+  "🪿",
+  "🐞",
+  "🦗",
+  "🐌",
+  "🐠",
+  "🦈",
+  "🐡",
+  "🦑",
+  "🪼",
+  "🦫",
+  "🦨",
+  "🦬",
+  "🦙",
+  "🦏",
+  "🦛",
+  "🐪",
+  "🐫",
+  "🦌",
+  "🐎",
+  "🐖",
+  "🐄",
+  "🐕",
+  "🐈",
+  "🐇",
+  "🦢",
+  "🐣",
+  "🐥",
+  "🦎",
+  "🐍",
+  "🦂",
+  "🐉",
+  "🦖",
+  "🦕",
+] as const;
+
+// Team order is persisted in the tournament record, so this gives a stable
+// visual marker across rounds without adding presentation data to storage.
+export const teamEmoji = (index: number): string => {
+  const first = teamEmojiPalette[index % teamEmojiPalette.length],
+    cycle = Math.floor(index / teamEmojiPalette.length);
+  return cycle
+    ? `${first}${teamEmojiPalette[cycle % teamEmojiPalette.length]}`
+    : first;
+};
 export const breakSize = (t: Pick<Tournament, "breakSize">): number =>
   t.breakSize ?? 4;
 const isPow2 = (n: number) =>
