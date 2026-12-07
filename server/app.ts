@@ -212,6 +212,13 @@ export function createApp(
     if (!found.rows[0])
       return res.status(404).json({ error: "Tournament not found." });
     const t = found.rows[0].state;
+    if (req.params.kind === "complete") {
+      return res
+        .attachment(`${t.slug}-complete.json`)
+        .send(
+          JSON.stringify({ formatVersion: 1, tournament: t }, null, 2) + "\n",
+        );
+    }
     res
       .attachment(`${t.slug}-${req.params.kind}.csv`)
       .type("text/csv")

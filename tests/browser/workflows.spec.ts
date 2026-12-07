@@ -579,6 +579,16 @@ for (const format of ["BP", "AP"] as const) {
     for await (const chunk of stream!) csv += chunk.toString();
     expect(csv).toContain("Speaker total");
     expect(csv).toContain(`${format} Team`);
+    const completeDownloadEvent = page.waitForEvent("download");
+    await page.getByRole("link", { name: "Export all tournament data" }).click();
+    const completeDownload = await completeDownloadEvent;
+    expect(completeDownload.suggestedFilename()).toMatch(/-complete\.json$/);
+    const completeStream = await completeDownload.createReadStream();
+    let snapshot = "";
+    for await (const chunk of completeStream!) snapshot += chunk.toString();
+    const exported = JSON.parse(snapshot);
+    expect(exported.tournament.format).toBe(format);
+    expect(exported.tournament.rounds[0].debates[0].result.ballot).toBeTruthy();
     await page
       .getByRole("button", { name: "Rounds & matchups", exact: true })
       .click();

@@ -1374,8 +1374,14 @@ export default function Workspace() {
         ) : tab === "standings" ? (
           <>
             <div className="export-bar">
-              <span>Preliminary results</span>
+              <span>Exports</span>
               <div className="actions">
+                <a
+                  className="button"
+                  href={`/api/tournaments/${t.id}/export/complete`}
+                >
+                  Export all tournament data
+                </a>
                 {[
                   "teams",
                   "speakers",

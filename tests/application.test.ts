@@ -1250,6 +1250,14 @@ test("judge feedback follows room assignments and stays private", async () => {
   expect(
     (await request(app).get(`/api/public/${t.slug}`)).body,
   ).not.toHaveProperty("judgeBreak");
+  const exportPath = `/api/tournaments/${t.id}/export/complete`;
+  const exported = await agent.get(exportPath).expect(200);
+  expect(exported.headers["content-type"]).toMatch(/^application\/json/);
+  const disposition = exported.headers["content-disposition"];
+  expect(disposition).toMatch(/^attachment;/);
+  expect(disposition).toContain(`${t.slug}-complete.json`);
+  expect(exported.body).toEqual({ formatVersion: 1, tournament: t });
+  await request(app).get(exportPath).expect(401);
 });
 
 describe("shared public page", () => {
@@ -1269,6 +1277,13 @@ describe("shared public page", () => {
       .body as Workspace;
     expect(draft.standings.teams.every((row) => row.played === 0)).toBe(true);
     expect(draft.tournament.rounds[0].debates[0].draft).toBeTruthy();
+    const exported = await agent
+      .get(`/api/tournaments/${t.id}/export/complete`)
+      .expect(200);
+    expect(exported.body.tournament.rounds[0].debates[0].draft).toEqual({
+      speakers: {},
+      votes: [],
+    });
     expect(
       JSON.stringify((await request(app).get(`/api/public/${t.slug}`)).body),
     ).not.toMatch(/"draft"|"ballot"|"revisions"/);
