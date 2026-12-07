@@ -328,6 +328,17 @@ function DebatePanel({
 }) {
   const t = data.tournament,
     labels = positions(t.format);
+  const [judgeIds, setJudgeIds] = useState(debate.judgeIds);
+  const [chairId, setChairId] = useState(debate.chairId);
+  useEffect(() => {
+    setJudgeIds(debate.judgeIds);
+    setChairId(debate.chairId);
+  }, [debate.judgeIds, debate.chairId]);
+  const selectedJudges = t.judges.filter((judge) => judgeIds.includes(judge.id));
+  const selectedChair = judgeIds.includes(chairId ?? "")
+    ? chairId
+    : selectedJudges[0]?.id;
+  const savedChair = t.judges.find((judge) => judge.id === debate.chairId);
   return (
     <article className="draw-row" aria-label={`Debate in ${debate.room}`}>
       <div className="draw-room-cell">
@@ -399,6 +410,7 @@ function DebatePanel({
                 .join(", ")}`
             : "Assign judges before releasing this draw."}
         </p>
+        {savedChair && <p className="draw-judges">Chair: {savedChair.name}</p>}
       </div>
       <div className="draw-row-actions">
         {round.status === "draft" ? (
@@ -434,7 +446,17 @@ function DebatePanel({
                       name="judges"
                       type="checkbox"
                       value={judge.id}
-                      defaultChecked={debate.judgeIds.includes(judge.id)}
+                      checked={judgeIds.includes(judge.id)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setJudgeIds((previous) =>
+                          checked
+                            ? [...previous, judge.id]
+                            : previous.filter((id) => id !== judge.id),
+                        );
+                        if (!checked && judge.id === chairId)
+                          setChairId(undefined);
+                      }}
                       disabled={round.debates.some(
                         (other) =>
                           other.id !== debate.id &&
@@ -450,9 +472,16 @@ function DebatePanel({
               </fieldset>
               <label>
                 Chair
-                <select name="chair" defaultValue={debate.chairId ?? ""}>
-                  <option value="">First selected judge</option>
-                  {t.judges.map((j) => (
+                <select
+                  name="chair"
+                  value={selectedChair ?? ""}
+                  disabled={!selectedJudges.length}
+                  onChange={(event) => setChairId(event.target.value)}
+                >
+                  {!selectedJudges.length && (
+                    <option value="">Select voting judges first</option>
+                  )}
+                  {selectedJudges.map((j) => (
                     <option key={j.id} value={j.id}>
                       {j.name}
                     </option>

@@ -228,6 +228,32 @@ for (const format of ["BP", "AP"] as const) {
       page.getByText("Draw notes (1)", { exact: true }),
     ).toBeVisible();
 
+    const firstRoom = page.getByRole("article").first();
+    const assignment = firstRoom.getByText("Edit room & judges", {
+      exact: true,
+    });
+    await assignment.click();
+    const chairPicker = firstRoom.getByRole("combobox", {
+      name: "Chair",
+      exact: true,
+    });
+    await expect(chairPicker).toBeDisabled();
+    await firstRoom.getByLabel("Browser Judge 1", { exact: true }).check();
+    await expect(chairPicker.getByRole("option")).toHaveCount(1);
+    const secondJudge = firstRoom.getByLabel("Browser Judge 2", {
+      exact: true,
+    });
+    await secondJudge.check();
+    await chairPicker.selectOption({ label: "Browser Judge 2" });
+    await expect(chairPicker.locator("option:checked")).toHaveText(
+      "Browser Judge 2",
+    );
+    await secondJudge.uncheck();
+    await expect(chairPicker.locator("option:checked")).toHaveText(
+      "Browser Judge 1",
+    );
+    await assignment.click();
+
     async function prepareRound(expectedRooms: number) {
       const articles = page.getByRole("article");
       await expect(articles).toHaveCount(expectedRooms);
@@ -238,6 +264,9 @@ for (const format of ["BP", "AP"] as const) {
         await article
           .getByLabel(`Browser Judge ${i + 1}`, { exact: true })
           .check();
+        await article
+          .getByRole("combobox", { name: "Chair", exact: true })
+          .selectOption({ label: `Browser Judge ${i + 1}` });
         await article
           .getByRole("button", { name: "Save room & judges", exact: true })
           .click();
@@ -251,6 +280,12 @@ for (const format of ["BP", "AP"] as const) {
       await expect(
         page.getByRole("button", { name: "Complete round", exact: true }),
       ).toBeVisible();
+      for (let i = 0; i < count; i++)
+        await expect(
+          articles
+            .nth(i)
+            .getByText(`Chair: Browser Judge ${i + 1}`, { exact: true }),
+        ).toBeVisible();
     }
     let absent = "";
     async function scoreRound(preliminary: boolean) {
@@ -433,11 +468,9 @@ for (const format of ["BP", "AP"] as const) {
       await page
         .getByRole("button", { name: "Judge standings", exact: true })
         .click();
-      const judgeRow = page
-        .getByRole("row")
-        .filter({
-          has: page.getByRole("rowheader", { name: "Browser Judge 1" }),
-        });
+      const judgeRow = page.getByRole("row").filter({
+        has: page.getByRole("rowheader", { name: "Browser Judge 1" }),
+      });
       await judgeRow
         .getByRole("spinbutton", { name: "Base score for Browser Judge 1" })
         .fill("6");
